@@ -1,6 +1,7 @@
 package io.github.davidsakbulut.lighthouse
 
 import android.content.Context
+import android.os.Build
 import io.github.davidsakbulut.lighthouse.inference.engines.llamacpp.LlamaCppEngine
 import io.github.davidsakbulut.lighthouse.models.ModelManager
 import io.github.davidsakbulut.lighthouse.scheduler.DefaultInferenceScheduler
@@ -35,7 +36,7 @@ class AppContainer(context: Context) {
     val apiKeys = ApiKeyStore(context.applicationContext)
 
     val server = LighthouseServer(
-        ServerConfig(port = PORT, mdnsName = "lighthouse", apiKey = apiKeys::current),
+        ServerConfig(port = PORT, mdnsName = mdnsName(), apiKey = apiKeys::current),
         ServerDependencies(
             scheduler = scheduler,
             models = models,
@@ -48,5 +49,15 @@ class AppContainer(context: Context) {
 
     companion object {
         const val PORT = 8080
+
+        /**
+         * An emulator's mDNS answers reach the host computer with an address only the emulator can
+         * use, and would hide a real phone's lighthouse.local on the same machine; give it its own name.
+         */
+        private fun mdnsName(): String {
+            val emulator = Build.FINGERPRINT.contains("generic") || Build.HARDWARE in setOf("ranchu", "goldfish") ||
+                Build.PRODUCT.startsWith("sdk_gphone")
+            return if (emulator) "lighthouse-emulator" else "lighthouse"
+        }
     }
 }
