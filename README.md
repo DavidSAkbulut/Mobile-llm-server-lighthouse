@@ -266,7 +266,6 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [ ] Make OpenCL worth turning on: shorter GPU batches so the screen stays responsive, measure Q4_0/Q8_0 models (Qualcomm's kernels target those)
 - [x] Notice a client that disconnects during a non-streaming request: the model stops within seconds instead of running to the end
 - [x] Hugging Face search inside the app (Models tab: search, pick a GGUF file, download; gated and split models are left out)
-- [ ] MLC LLM engine adapter
 - [ ] Voice input: record or attach audio in the chat; on-device speech-to-text (whisper.cpp) so the model understands voice recordings, plus an OpenAI-compatible `/v1/audio/transcriptions`
 - [ ] v2.0: Mesh LLM, inference spread across several phones on the same network
 - [ ] v3.0: On-device AI agent, an Android agent system modelled on [PalmClaw](https://github.com/ModalityDance/PalmClaw)'s design and written for Lighthouse (PalmClaw is AGPL-3.0, so its ideas are reused, not its code):
@@ -285,7 +284,6 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [llama.cpp](https://github.com/ggml-org/llama.cpp): inference engine
 - [Magnitude](https://github.com/magnitudedev/magnitude): architecture inspiration
 - [Open WebUI](https://github.com/open-webui/open-webui): WebGUI reference
-- [MLC LLM](https://github.com/mlc-ai/mlc-llm): planned second engine
 - [local-llms-on-android](https://github.com/dineshsoudagar/local-llms-on-android)
 - [termux-llm](https://github.com/orailnoor/termux-llm)
 
