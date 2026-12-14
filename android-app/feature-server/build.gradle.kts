@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.januam.localllm.feature.server"
+    namespace = "io.github.davidsakbulut.lighthouse.feature.server"
     compileSdk = 36
     defaultConfig { minSdk = 28 }
     compileOptions {

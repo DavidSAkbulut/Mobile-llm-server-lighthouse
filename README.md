@@ -164,6 +164,22 @@ cd webgui && npm install && npm run dev         # http://localhost:5173
 The WebGUI is built by Vite during the `:server` build and packaged as classpath resources,
 so the phone serves it from the same port as the API.
 
+### Release signing
+
+`./gradlew :android-app:app:assembleRelease` signs the APK when it finds a key, either in a
+git-ignored `keystore.properties` in the repo root:
+
+```properties
+storeFile=keystore/lighthouse-release.jks
+storePassword=...
+keyAlias=lighthouse
+keyPassword=...
+```
+
+or in the `LIGHTHOUSE_KEYSTORE_FILE`, `LIGHTHOUSE_KEYSTORE_PASSWORD`, `LIGHTHOUSE_KEY_ALIAS` and
+`LIGHTHOUSE_KEY_PASSWORD` environment variables (for CI). Without either it builds an unsigned APK.
+Never commit the keystore; keep a backup, since updates must be signed with the same key.
+
 ---
 
 ## Roadmap

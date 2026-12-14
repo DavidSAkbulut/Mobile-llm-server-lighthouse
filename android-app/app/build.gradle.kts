@@ -1,16 +1,28 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
+// Release signing: keystore.properties in the repo root (git-ignored), or the
+// LIGHTHOUSE_KEYSTORE_* environment variables on CI. Without either, the release
+// APK is built unsigned.
+val signingProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+fun signingValue(key: String, env: String): String? = signingProps.getProperty(key) ?: System.getenv(env)
+val releaseStoreFile = signingValue("storeFile", "LIGHTHOUSE_KEYSTORE_FILE")?.let { rootProject.file(it) }
+
 android {
-    namespace = "com.januam.localllm"
+    namespace = "io.github.davidsakbulut.lighthouse"
     compileSdk = 36
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        applicationId = "com.januam.localllm"
+        applicationId = "io.github.davidsakbulut.lighthouse"
         minSdk = 28
         targetSdk = 35
         versionCode = 1
@@ -19,6 +31,17 @@ android {
         externalNativeBuild {
             cmake {
                 arguments("-DANDROID_STL=c++_shared")
+            }
+        }
+    }
+
+    signingConfigs {
+        if (releaseStoreFile?.exists() == true) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = signingValue("storePassword", "LIGHTHOUSE_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "LIGHTHOUSE_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "LIGHTHOUSE_KEY_PASSWORD")
             }
         }
     }
@@ -38,6 +61,7 @@ android {
         }
         release {
             ndk { abiFilters += listOf("arm64-v8a") }
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

@@ -75,5 +75,5 @@ tasks.register<JavaExec>("runDev") {
     group = "application"
     description = "Runs the API server + WebGUI on http://localhost:8080 with a demo engine"
     classpath = dev.runtimeClasspath
-    mainClass.set("com.januam.localllm.server.dev.DevServerKt")
+    mainClass.set("io.github.davidsakbulut.lighthouse.server.dev.DevServerKt")
 }

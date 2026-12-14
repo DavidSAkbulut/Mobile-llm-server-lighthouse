@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.januam.localllm.design"
+    namespace = "io.github.davidsakbulut.lighthouse.design"
     compileSdk = 36
     defaultConfig { minSdk = 28 }
     compileOptions {

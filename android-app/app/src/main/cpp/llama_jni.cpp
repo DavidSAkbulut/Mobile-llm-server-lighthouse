@@ -108,7 +108,7 @@ static bool has_gpu() {
 
 // gpuLayers: 0 = CPU only, < 0 = all layers on the GPU. A GPU load that fails is retried on the CPU.
 JNIEXPORT jlong JNICALL
-Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeLoadModel(
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeLoadModel(
         JNIEnv* env, jobject, jstring modelPath, jint /*contextLength*/, jint gpuLayers, jint /*threads*/) {
     init_backend();
     std::string path = jstring_to_std(env, modelPath);
@@ -143,7 +143,7 @@ Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeLoadModel(
 }
 
 JNIEXPORT void JNICALL
-Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeUnloadModel(
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeUnloadModel(
         JNIEnv*, jobject, jlong modelHandle) {
     lh_model* m = as_model(modelHandle);
     if (!m) return;
@@ -152,12 +152,12 @@ Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeUnloadMode
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeGpuFailed(JNIEnv*, jobject) {
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeGpuFailed(JNIEnv*, jobject) {
     return g_gpu_failed.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL
-Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeModelGpuLayers(
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeModelGpuLayers(
         JNIEnv*, jobject, jlong modelHandle) {
     lh_model* m = as_model(modelHandle);
     return m ? m->gpu_layers : 0;
@@ -165,7 +165,7 @@ Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeModelGpuLa
 
 // GPUs ggml can use, one "description\tmemoryBytes" entry each. Empty without a Vulkan 1.2 GPU.
 JNIEXPORT jobjectArray JNICALL
-Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeGpuDevices(JNIEnv* env, jobject) {
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeGpuDevices(JNIEnv* env, jobject) {
     init_backend();
     std::vector<std::string> out;
     for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
@@ -188,7 +188,7 @@ Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeGpuDevices
 // Blocks the calling thread until generation ends. Tokens are delivered as UTF-8 bytes
 // through callback.onToken([B)Z; returning false stops generation.
 JNIEXPORT void JNICALL
-Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeGenerate(
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeGenerate(
         JNIEnv* env, jobject,
         jlong modelHandle, jstring requestId,
         jobjectArray roles, jobjectArray contents,
@@ -295,7 +295,7 @@ Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeGenerate(
 }
 
 JNIEXPORT void JNICALL
-Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeCancel(
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeCancel(
         JNIEnv* env, jobject, jstring requestId) {
     std::string req = jstring_to_std(env, requestId);
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -304,7 +304,7 @@ Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeCancel(
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeModelMemoryBytes(
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeModelMemoryBytes(
         JNIEnv*, jobject, jlong modelHandle) {
     lh_model* m = as_model(modelHandle);
     return m ? (jlong)llama_model_size(m->model) : 0L;

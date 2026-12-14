@@ -10,6 +10,13 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(CMAKE_CXX_FLAGS_DEBUG "-O3 -DNDEBUG -g")
 endif()
 
+# ggml embeds __FILE__ in its assert messages; without this the builder's absolute path
+# (user name included) would end up in the shipped library. Set in CMAKE_*_FLAGS rather
+# than add_compile_options so the nested Shaderc build gets it too.
+get_filename_component(LIGHTHOUSE_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -ffile-prefix-map=${LIGHTHOUSE_REPO_ROOT}/=lighthouse/")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ffile-prefix-map=${LIGHTHOUSE_REPO_ROOT}/=lighthouse/")
+
 # llama.cpp (git submodule). Options follow llama.cpp/docs/android.md: the NDK picks the
 # CPU features per ABI, so no -march=native, and OpenMP/llamafile/OpenSSL stay off.
 set(LLAMA_CPP_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp)
