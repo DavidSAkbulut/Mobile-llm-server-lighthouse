@@ -1,4 +1,4 @@
-# Architecture Overview
+# LLM-Mobile-Lighthouse — Architecture Overview
 
 See the full design in `docs/` and the PDF specs in the project root.
 

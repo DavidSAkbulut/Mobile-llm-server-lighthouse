@@ -1,4 +1,4 @@
-# Android Local LLM Server
+# LLM-Mobile-Lighthouse
 
 **Run large language models locally on your Android device — with a built-in OpenAI-compatible API server, React WebGUI, and Mesh networking.**
 

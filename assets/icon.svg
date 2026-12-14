@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- LLM-Mobile-Lighthouse icon: dark navy rounded square, lighthouse silhouette, emerald signal arcs -->
+  <!-- Background -->
+  <rect x="0" y="0" width="512" height="512" rx="102" fill="#0b111a"/>
+  <rect x="0" y="0" width="512" height="512" rx="102" fill="none" stroke="#10b981" stroke-width="1.5" opacity="0.15"/>
+
+  <!-- Platform base -->
+  <rect x="186" y="368" width="140" height="16" rx="4" fill="#0e1a2a"/>
+
+  <!-- Tower lower -->
+  <rect x="216" y="288" width="80" height="82" fill="#111e30"/>
+  <!-- Tower stripe -->
+  <rect x="216" y="318" width="80" height="13" fill="#0d1826"/>
+  <!-- Tower upper -->
+  <rect x="224" y="210" width="64" height="80" fill="#152030"/>
+
+  <!-- Lantern room -->
+  <rect x="212" y="186" width="88" height="28" rx="4" fill="#1a3358"/>
+  <rect x="212" y="186" width="88" height="28" rx="4" fill="none" stroke="#10b981" stroke-width="2"/>
+
+  <!-- Lantern windows -->
+  <rect x="223" y="191" width="13" height="18" rx="2" fill="#0b111a" opacity="0.65"/>
+  <rect x="242" y="191" width="13" height="18" rx="2" fill="#0b111a" opacity="0.65"/>
+  <rect x="257" y="191" width="13" height="18" rx="2" fill="#0b111a" opacity="0.65"/>
+  <rect x="276" y="191" width="13" height="18" rx="2" fill="#0b111a" opacity="0.65"/>
+
+  <!-- Roof -->
+  <path d="M211,186 L256,148 L301,186 Z" fill="#10b981"/>
+
+  <!-- Light -->
+  <circle cx="256" cy="152" r="12" fill="#34d399"/>
+  <circle cx="256" cy="152" r="6" fill="#a7f3d0"/>
+
+  <!-- Signal arcs (upward, centered at 256,148) -->
+  <path d="M238,148 A18,18 0 0,0 274,148" fill="none" stroke="#10b981" stroke-width="4" stroke-linecap="round" opacity="0.95"/>
+  <path d="M222,148 A34,34 0 0,0 290,148" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+  <path d="M206,148 A50,50 0 0,0 306,148" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" opacity="0.4"/>
+
+  <!-- Mesh nodes (network devices) -->
+  <line x1="186" y1="376" x2="155" y2="378" stroke="#10b981" stroke-width="1.2" opacity="0.25"/>
+  <line x1="186" y1="376" x2="148" y2="366" stroke="#10b981" stroke-width="1.2" opacity="0.25"/>
+  <circle cx="150" cy="379" r="6" fill="#10b981" opacity="0.6"/>
+  <circle cx="142" cy="365" r="4" fill="#10b981" opacity="0.35"/>
+
+  <line x1="326" y1="376" x2="357" y2="378" stroke="#10b981" stroke-width="1.2" opacity="0.25"/>
+  <line x1="326" y1="376" x2="364" y2="366" stroke="#10b981" stroke-width="1.2" opacity="0.25"/>
+  <circle cx="362" cy="379" r="6" fill="#10b981" opacity="0.6"/>
+  <circle cx="370" cy="365" r="4" fill="#10b981" opacity="0.35"/>
+</svg>
