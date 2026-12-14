@@ -45,7 +45,7 @@ The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256:
   - Or import a `.gguf` file, or download one from a link.
   - Load and unload models from the app or the WebGUI. The last model loads again when the app starts.
 - **Context window setting** (Models tab): Auto picks the largest size the phone's RAM allows (32K on 8 GB+). Set 4K-32K or any value; it applies to the next request without a reload.
-- **GPU offload with Vulkan**: uses the phone's GPU when its driver reports Vulkan 1.2 or newer (many Adreno 7xx drivers report 1.1 and stay on the CPU).
+- **GPU offload**: Vulkan when the phone's driver reports Vulkan 1.2 or newer. Adreno GPUs whose driver reports only Vulkan 1.1 (e.g. Adreno 710) can use llama.cpp's OpenCL backend instead, with the phone's own OpenCL driver. That path is **experimental and off by default**: on an Adreno 710 it was slower than the CPU, and while a long prompt is read the screen can freeze until it finishes. Turn it on in the Models tab. A GPU driver crash turns the GPU off for the next start, and the model runs on the CPU.
   - If the GPU can't start or load the model, the app falls back to the CPU on its own.
   - The Models tab has a switch to turn the GPU off.
 - **Optional API key**: turn it on in the Server tab and apps must send it. The WebGUI asks for it once per browser.
@@ -256,7 +256,8 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] Long prompts read in slices: Stop works while a prompt is being read; mild repeat penalty
 
 **Next**
-- [ ] GPU on Vulkan 1.1 drivers (Adreno 6xx/710): ggml's Vulkan backend needs 1.2; mapping 1.2 features to 1.1 extensions gets the device up, but some compute pipelines still fail on the Adreno 710 driver. OpenCL (Adreno) is the other route.
+- [x] OpenCL GPU backend for Adreno GPUs without Vulkan 1.2 (experimental, opt-in); flash attention off there (the Adreno OpenCL compiler crashes on it); a short GPU warm-up at load so a driver crash happens inside the guarded load
+- [ ] Make OpenCL worth turning on: shorter GPU batches so the screen stays responsive, measure Q4_0/Q8_0 models (Qualcomm's kernels target those)
 - [ ] Notice a client that disconnects while a long prompt is being read (non-streaming requests run to the end today)
 - [ ] Hugging Face search inside the app
 - [ ] MLC LLM engine adapter

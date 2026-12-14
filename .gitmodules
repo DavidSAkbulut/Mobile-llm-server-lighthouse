@@ -6,3 +6,11 @@
 	path = android-app/app/src/main/cpp/Vulkan-Headers
 	url = https://github.com/KhronosGroup/Vulkan-Headers
 	shallow = true
+[submodule "android-app/app/src/main/cpp/OpenCL-Headers"]
+	path = android-app/app/src/main/cpp/OpenCL-Headers
+	url = https://github.com/KhronosGroup/OpenCL-Headers
+	shallow = true
+[submodule "android-app/app/src/main/cpp/OpenCL-ICD-Loader"]
+	path = android-app/app/src/main/cpp/OpenCL-ICD-Loader
+	url = https://github.com/KhronosGroup/OpenCL-ICD-Loader
+	shallow = true

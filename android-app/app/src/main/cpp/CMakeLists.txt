@@ -64,6 +64,33 @@ if(LIGHTHOUSE_VULKAN)
     set(GGML_VULKAN_SHADERS_GEN_TOOLCHAIN ${_host_toolchain} CACHE FILEPATH "" FORCE)
 endif()
 
+# OpenCL GPU backend, for Adreno GPUs (Qualcomm writes its kernels). It works on drivers that
+# only report Vulkan 1.1, which ggml-vulkan cannot use. Headers and the ICD loader come from
+# the Khronos submodules; the loader is only linked against (it gives libggml-opencl.so its
+# "libOpenCL.so" dependency) and is left out of the APK: on the phone the vendor's
+# /vendor/lib64/libOpenCL.so is loaded (declared in the manifest). Without one, the OpenCL
+# backend simply does not load. Turn off with -DLIGHTHOUSE_OPENCL=OFF.
+option(LIGHTHOUSE_OPENCL "Build the llama.cpp OpenCL backend" ON)
+if(LIGHTHOUSE_OPENCL)
+    set(_cl_headers ${CMAKE_CURRENT_SOURCE_DIR}/OpenCL-Headers)
+    set(OPENCL_ICD_LOADER_HEADERS_DIR ${_cl_headers} CACHE PATH "" FORCE)
+    set(OPENCL_ICD_LOADER_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    set(ENABLE_OPENCL_LAYERS OFF CACHE BOOL "" FORCE)
+    set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/OpenCL-ICD-Loader opencl_loader_build EXCLUDE_FROM_ALL)
+    # Its version script is passed unquoted and breaks under a path with spaces. It only
+    # trims the exports, and this library is never shipped, so drop it.
+    set_target_properties(OpenCL PROPERTIES LINK_FLAGS "")
+    set(OpenCL_INCLUDE_DIR ${_cl_headers} CACHE PATH "" FORCE)
+    set(OpenCL_LIBRARY OpenCL CACHE STRING "" FORCE)
+    set(GGML_OPENCL ON CACHE BOOL "" FORCE)
+    set(GGML_OPENCL_EMBED_KERNELS ON CACHE BOOL "" FORCE)
+    set(GGML_OPENCL_USE_ADRENO_KERNELS ON CACHE BOOL "" FORCE)
+    # The precompiled kernel library is published for Windows on ARM only.
+    set(GGML_OPENCL_USE_ADRENO_BIN_KERNELS OFF CACHE BOOL "" FORCE)
+    set(GGML_OPENCL_ADRENO_BIN_KERNELS_FETCH OFF CACHE BOOL "" FORCE)
+endif()
+
 # Under a path with spaces CMake calls clang++ by its 8.3 short name (CLANG_~1.EXE); clang then
 # links as plain C and leaves out the C++ library. Name it for every library (llama, ggml, the
 # CPU variants); harmless when clang++ adds it too.

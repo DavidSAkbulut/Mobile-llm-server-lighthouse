@@ -82,6 +82,8 @@ android {
         // the CPU variant (dotprod, i8mm ...) that this phone supports.
         jniLibs {
             useLegacyPackaging = true
+            // Only linked against at build time; the phone's own libOpenCL.so is used.
+            excludes += "**/libOpenCL.so"
         }
         resources {
             excludes += listOf(

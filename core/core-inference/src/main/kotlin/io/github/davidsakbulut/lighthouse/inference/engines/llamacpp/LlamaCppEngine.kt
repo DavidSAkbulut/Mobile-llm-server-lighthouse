@@ -40,7 +40,9 @@ class LlamaCppEngine : InferenceEngine {
     private val gpus: List<Accelerator> by lazy {
         LlamaCppJni.nativeGpuDevices().mapNotNull { entry ->
             val parts = entry.split('\t')
-            parts.getOrNull(0)?.let { Accelerator(it, parts.getOrNull(1)?.toLongOrNull() ?: 0L) }
+            parts.getOrNull(0)?.let {
+                Accelerator(it, parts.getOrNull(1)?.toLongOrNull() ?: 0L, experimental = parts.getOrNull(2) == "OpenCL")
+            }
         }
     }
 

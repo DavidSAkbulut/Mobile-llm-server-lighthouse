@@ -159,7 +159,7 @@ private fun GpuCard(gpu: GpuUi, actions: ModelsActions) {
                 Muted(
                     when {
                         !gpu.checked -> "Checking for a GPU…"
-                        !available -> "No Vulkan 1.2 GPU found. Models run on the CPU."
+                        !available -> "No usable GPU found. Models run on the CPU."
                         else -> gpu.devices.joinToString()
                     }
                 )
@@ -175,7 +175,12 @@ private fun GpuCard(gpu: GpuUi, actions: ModelsActions) {
             )
         }
         gpu.loadedOn?.let { Text("Loaded model runs on: $it", style = MaterialTheme.typography.bodyMedium) }
-        if (available) {
+        if (available && gpu.experimental) {
+            Muted(
+                "Experimental on this phone (OpenCL): replies can be slower than on the CPU, and while a long " +
+                    "prompt or file is read the screen can freeze until it finishes. Off unless you turn it on."
+            )
+        } else if (available) {
             Muted("Uses Vulkan. If replies get slower or garbled on this phone, turn it off: some phone GPU drivers do better on the CPU.")
         }
     }

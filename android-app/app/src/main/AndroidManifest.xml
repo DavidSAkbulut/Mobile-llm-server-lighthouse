@@ -25,6 +25,9 @@
         android:largeHeap="true"
         android:networkSecurityConfig="@xml/network_security_config">
 
+        <!-- The GPU driver's OpenCL library (Adreno). Optional: without it the app uses Vulkan or the CPU. -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

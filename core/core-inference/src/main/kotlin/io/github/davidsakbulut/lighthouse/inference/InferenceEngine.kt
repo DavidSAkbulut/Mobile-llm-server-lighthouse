@@ -37,6 +37,12 @@ interface InferenceEngine {
 data class Accelerator(
     val name: String,
     val memoryBytes: Long,
+    /**
+     * True when this GPU's support is experimental (llama.cpp's OpenCL backend, used for Adreno
+     * GPUs whose driver lacks Vulkan 1.2): it can be slower than the CPU and long prompts can
+     * freeze the screen while they run. Such a GPU is off until the user turns it on.
+     */
+    val experimental: Boolean = false,
 )
 
 data class ModelLoadConfig(

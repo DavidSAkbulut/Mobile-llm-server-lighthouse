@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <thread>
 #include <cstring>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -148,7 +149,15 @@ extern "C" {
 struct lh_model {
     llama_model* model;
     int32_t gpu_layers;
+    bool opencl; // layers on the OpenCL GPU
 };
+
+// Context settings the GPU needs. Adreno's OpenCL compiler crashes (in its 64-bit integer
+// emulation pass) on ggml's flash-attention kernel, killing the app, so attention runs
+// without it there. Costs a little memory, nothing else.
+static void apply_gpu_quirks(llama_context_params& cparams, const lh_model* m) {
+    if (m && m->opencl) cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
+}
 
 static lh_model* as_model(jlong handle) { return reinterpret_cast<lh_model*>(handle); }
 
@@ -205,9 +214,34 @@ static const std::unordered_set<std::string>& usable_vulkan_devices() {
     return names;
 }
 
-static bool usable_gpu(ggml_backend_dev_t dev) {
+static bool is_gpu(ggml_backend_dev_t dev) {
     auto type = ggml_backend_dev_type(dev);
-    if (type != GGML_BACKEND_DEVICE_TYPE_GPU && type != GGML_BACKEND_DEVICE_TYPE_IGPU) return false;
+    return type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU;
+}
+
+static bool is_opencl(ggml_backend_dev_t dev) {
+    ggml_backend_reg_t reg = ggml_backend_dev_backend_reg(dev);
+    return reg && std::strcmp(ggml_backend_reg_name(reg), "OpenCL") == 0;
+}
+
+// True when ggml-opencl found a GPU: it only takes those it has kernels for (Adreno).
+static bool has_opencl_gpu() {
+    static const bool found = [] {
+        for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+            ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+            if (is_gpu(dev) && is_opencl(dev)) return true;
+        }
+        return false;
+    }();
+    return found;
+}
+
+// The GPU backend to use. OpenCL first: on Adreno it has Qualcomm's own kernels and works on
+// drivers that report only Vulkan 1.1. Vulkan otherwise (Mali, Xclipse, ...), on 1.2+ drivers.
+// Never both: they would be the same physical GPU twice.
+static bool usable_gpu(ggml_backend_dev_t dev) {
+    if (!is_gpu(dev)) return false;
+    if (has_opencl_gpu()) return is_opencl(dev);
     const char* desc = ggml_backend_dev_description(dev);
     return desc && usable_vulkan_devices().count(desc) > 0;
 }
@@ -219,6 +253,27 @@ static bool has_gpu() {
         if (usable_gpu(ggml_backend_dev_get(i))) return true;
     }
     return false;
+}
+
+// Runs a few tokens through a model just loaded on the GPU. GPU drivers compile their kernels
+// on first use, and a driver bug there kills the process (seen: Adreno's OpenCL compiler).
+// Doing it now keeps that inside the app's guarded model load, which then turns the GPU off,
+// instead of crashing on every first request. Returns false when the GPU cannot run it.
+static bool gpu_warm_up(const lh_model& m) {
+    llama_context_params cparams = llama_context_default_params();
+    apply_gpu_quirks(cparams, &m);
+    cparams.n_ctx = 64;
+    cparams.n_batch = 16;
+    cparams.n_ubatch = 16;
+    llama_context* ctx = llama_init_from_model(m.model, cparams);
+    if (!ctx) return false;
+    const llama_vocab* vocab = llama_model_get_vocab(m.model);
+    std::vector<llama_token> tokens(16, llama_vocab_bos(vocab) >= 0 ? llama_vocab_bos(vocab) : 0);
+    // A batch (prompt kernels), then one token (generation kernels).
+    bool ok = llama_decode(ctx, llama_batch_get_one(tokens.data(), (int32_t)tokens.size())) == 0 &&
+              llama_decode(ctx, llama_batch_get_one(tokens.data(), 1)) == 0;
+    llama_free(ctx);
+    return ok;
 }
 
 // gpuLayers: 0 = CPU only, < 0 = all layers on the GPU. A GPU load that fails is retried on the CPU.
@@ -241,6 +296,12 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         mparams.devices = gpus.data();
         mparams.n_gpu_layers = gpuLayers;
         model = llama_model_load_from_file(path.c_str(), mparams);
+        bool opencl = std::any_of(gpus.begin(), gpus.end(), [](ggml_backend_dev_t d) { return d && is_opencl(d); });
+        if (model && !gpu_warm_up(lh_model{model, gpuLayers, opencl})) {
+            LOGE("GPU could not run the model, using the CPU from now on");
+            llama_model_free(model);
+            model = nullptr;
+        }
         if (!model) {
             LOGE("GPU load failed, using the CPU from now on: %s", path.c_str());
             g_gpu_failed.store(true);
@@ -260,7 +321,8 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     int32_t n_layer = llama_model_n_layer(model);
     int32_t gpu = on_gpu ? (gpuLayers < 0 || gpuLayers > n_layer ? n_layer : gpuLayers) : 0;
     LOGI("Model loaded: n_params=%llu, gpu layers %d/%d", (unsigned long long)llama_model_n_params(model), gpu, n_layer);
-    return reinterpret_cast<jlong>(new lh_model{model, gpu});
+    bool opencl = on_gpu && std::any_of(gpus.begin(), gpus.end(), [](ggml_backend_dev_t d) { return d && is_opencl(d); });
+    return reinterpret_cast<jlong>(new lh_model{model, gpu, opencl});
 }
 
 JNIEXPORT void JNICALL
@@ -296,7 +358,8 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     return m ? m->gpu_layers : 0;
 }
 
-// GPUs ggml can use, one "description\tmemoryBytes" entry each. Empty without a Vulkan 1.2 GPU.
+// GPUs ggml can use, one "description\tmemoryBytes\tbackend" entry each ("Vulkan" or "OpenCL").
+// Empty without an OpenCL (Adreno) or Vulkan 1.2 GPU.
 JNIEXPORT jobjectArray JNICALL
 Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeGpuDevices(JNIEnv* env, jobject) {
     init_backend();
@@ -307,7 +370,8 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         size_t free_mem = 0, total_mem = 0;
         ggml_backend_dev_memory(dev, &free_mem, &total_mem);
         const char* desc = ggml_backend_dev_description(dev);
-        out.push_back(std::string(desc ? desc : ggml_backend_dev_name(dev)) + "\t" + std::to_string(total_mem));
+        out.push_back(std::string(desc ? desc : ggml_backend_dev_name(dev)) + "\t" + std::to_string(total_mem) +
+                      "\t" + ggml_backend_reg_name(ggml_backend_dev_backend_reg(dev)));
     }
     jobjectArray arr = env->NewObjectArray((jsize)out.size(), env->FindClass("java/lang/String"), nullptr);
     for (size_t i = 0; i < out.size(); ++i) {
@@ -383,6 +447,7 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     int32_t n_ctx = (int32_t)(want < max_ctx ? want : max_ctx);
 
     llama_context_params cparams = llama_context_default_params();
+    apply_gpu_quirks(cparams, handle);
     cparams.n_ctx = (uint32_t)n_ctx;
     // The prompt is read in slices of this size: a long one (a big attached file) then needs far
     // less memory than one huge batch, and a cancel is noticed between slices.
@@ -479,8 +544,10 @@ static std::vector<llama_token> tokenize_text(const llama_vocab* vocab, const st
     return tokens;
 }
 
-static llama_context* embedding_context(llama_model* model, int32_t n_ctx, int32_t threads, enum llama_pooling_type pooling) {
+static llama_context* embedding_context(const lh_model* handle, int32_t n_ctx, int32_t threads, enum llama_pooling_type pooling) {
+    llama_model* model = handle->model;
     llama_context_params cparams = llama_context_default_params();
+    apply_gpu_quirks(cparams, handle);
     cparams.n_ctx = (uint32_t)n_ctx;
     cparams.n_batch = (uint32_t)n_ctx;
     cparams.n_ubatch = (uint32_t)n_ctx; // non-causal (BERT-style) models need the whole input in one ubatch
@@ -531,10 +598,10 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         inputs.push_back(std::move(tokens));
     }
 
-    llama_context* ctx = embedding_context(model, (int32_t)longest, threads, LLAMA_POOLING_TYPE_UNSPECIFIED);
+    llama_context* ctx = embedding_context(handle, (int32_t)longest, threads, LLAMA_POOLING_TYPE_UNSPECIFIED);
     if (ctx && llama_pooling_type(ctx) == LLAMA_POOLING_TYPE_NONE) {
         llama_free(ctx);
-        ctx = embedding_context(model, (int32_t)longest, threads, LLAMA_POOLING_TYPE_MEAN);
+        ctx = embedding_context(handle, (int32_t)longest, threads, LLAMA_POOLING_TYPE_MEAN);
     }
     if (!ctx) { throw_java(env, "engine_error:Failed to create the embedding context"); return nullptr; }
     if (llama_pooling_type(ctx) == LLAMA_POOLING_TYPE_RANK) {

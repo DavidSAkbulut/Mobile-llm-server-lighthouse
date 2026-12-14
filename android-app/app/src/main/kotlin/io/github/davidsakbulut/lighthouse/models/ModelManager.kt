@@ -119,8 +119,15 @@ class ModelManager(
         // Probing Vulkan loads the native library and can take a moment; keep it off the main thread.
         scope.launch(Dispatchers.IO) {
             gpuDevices = runCatching { engine.accelerators() }.getOrDefault(emptyList())
+            val experimental = gpuDevices.isNotEmpty() && gpuDevices.all { it.experimental }
             gpu.update { g ->
-                g.copy(checked = true, devices = gpuDevices.map { a -> if (a.memoryBytes > 0) "${a.name} · ${gb(a.memoryBytes)}" else a.name })
+                g.copy(
+                    checked = true,
+                    devices = gpuDevices.map { a -> if (a.memoryBytes > 0) "${a.name} · ${gb(a.memoryBytes)}" else a.name },
+                    experimental = experimental,
+                    // An experimental GPU stays off until the user turns it on themselves.
+                    enabled = if (prefs.contains(KEY_GPU)) g.enabled else !experimental,
+                )
             }
             gpuProbe.complete(Unit)
         }

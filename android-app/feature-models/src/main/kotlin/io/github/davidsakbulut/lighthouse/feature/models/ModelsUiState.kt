@@ -16,10 +16,12 @@ data class ModelsUiState(
 data class GpuUi(
     /** False until the GPU check has run. */
     val checked: Boolean = false,
-    /** Usable GPUs, e.g. "Adreno (TM) 740 · 7.4 GB". Empty when the phone has no Vulkan 1.2 GPU. */
+    /** Usable GPUs, e.g. "Adreno (TM) 740 · 7.4 GB". Empty when the phone has no usable GPU. */
     val devices: List<String> = emptyList(),
     /** The user's choice; models use the GPU only when this is on and a GPU exists. */
     val enabled: Boolean = true,
+    /** True when the GPU runs through OpenCL (experimental, off by default). */
+    val experimental: Boolean = false,
     /** Where the loaded model runs, e.g. "GPU (Adreno (TM) 740, 24 layers)" or "CPU". */
     val loadedOn: String? = null,
 )
