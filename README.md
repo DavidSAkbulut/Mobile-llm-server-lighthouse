@@ -228,4 +228,4 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 
 ## License
 
-MIT
+[MIT](LICENSE). llama.cpp and the other bundled libraries keep their own licenses.
