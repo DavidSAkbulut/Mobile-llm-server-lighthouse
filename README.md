@@ -12,14 +12,14 @@
 <p align="center">
   <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/latest"><b>⬇ Download the latest APK</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.0.0/Lighthouse-v1.0.0-arm64.apk">v1.0.0 (19.3 MB)</a>
+  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.1.0/Lighthouse-v1.1.0-arm64.apk">v1.1.0 (19.3 MB)</a>
 </p>
 
 ---
 
 ## Download and install
 
-1. Download **[Lighthouse-v1.0.0-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.0.0/Lighthouse-v1.0.0-arm64.apk)** on the phone
+1. Download **[Lighthouse-v1.1.0-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.1.0/Lighthouse-v1.1.0-arm64.apk)** on the phone
    (all versions: [Releases](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases)).
 2. Open it and allow installs from your browser or file manager when Android asks.
 3. In the app, open **Models** and download **Qwen2.5 0.5B Instruct** (468 MB) to start.
@@ -217,7 +217,7 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] Model manager: curated downloads, import, load/unload
 - [x] Vulkan GPU offload with CPU fallback
 
-**Since v1.0.0**
+**Done in v1.1.0**
 - [x] API key setting in the app
 
 **Next**
