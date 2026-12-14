@@ -44,6 +44,7 @@ The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256:
 - **GPU offload with Vulkan**: uses the phone's GPU when it supports Vulkan 1.2 (Adreno, Mali, Xclipse, PowerVR).
   - If the GPU can't start or load the model, the app falls back to the CPU on its own.
   - The Models tab has a switch to turn the GPU off.
+- **Optional API key**: turn it on in the Server tab and apps must send it. The WebGUI asks for it once per browser.
 - **Runs in the background** as a foreground service with a notification, so the server stays up with the screen off.
 
 ### Which model fits my phone?
@@ -79,14 +80,22 @@ The model id is the file name without `.gguf`; `GET /v1/models` lists the one th
 {
   "provider": "openai-compatible",
   "baseURL": "http://lighthouse.local:8080/v1",
-  "apiKey": "any-value",
+  "apiKey": "lh-… (or any value while the key is off)",
   "model": "qwen2.5-0.5b-instruct-q4_k_m"
 }
 ```
 
-The app doesn't require an API key. Clients that insist on one can send any value.
+### API key
 
-> **Security:** the server is open to anyone on the same network and has no login. Use it only on networks you trust.
+By default the API is open to anyone on the same network. To lock it, turn on **Require an API key** on the app's Server tab:
+
+- **Making the key:** the app makes a random key (`lh-…`). Tap it to copy.
+- **Sending it:** clients send it as `Authorization: Bearer <key>`. Without it, `/v1` and `/admin` answer `401`.
+- **WebGUI:** the page still opens without the key. It asks for the key once and keeps it in that browser.
+- **New key:** **Make a new key** replaces the old one at once. Clients using the old key get `401` until they get the new one.
+- **Turning it off:** turning the switch off forgets the key and opens the API again.
+
+The traffic is plain HTTP, so anyone on the same Wi-Fi who can watch the network can see the key. Use the server on networks you trust.
 
 ### Endpoints
 
@@ -208,8 +217,10 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] Model manager: curated downloads, import, load/unload
 - [x] Vulkan GPU offload with CPU fallback
 
+**Since v1.0.0**
+- [x] API key setting in the app
+
 **Next**
-- [ ] API key setting in the app
 - [ ] `/v1/completions` and `/v1/embeddings`
 - [ ] Hugging Face search inside the app
 - [ ] MLC LLM engine adapter

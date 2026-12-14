@@ -20,11 +20,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +59,8 @@ fun ServerScreen(
     onOpen: (url: String) -> Unit,
     onShare: (url: String) -> Unit,
     onManageModels: () -> Unit,
+    onApiKeyEnabled: (Boolean) -> Unit,
+    onNewApiKey: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -96,6 +102,8 @@ fun ServerScreen(
                     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
+
+            ApiKeyCard(state.apiKey, copied, copy, onApiKeyEnabled, onNewApiKey)
 
             SectionCard("Models") {
                 Text(
@@ -197,6 +205,48 @@ private fun AddressCard(
 }
 
 @Composable
+private fun ApiKeyCard(
+    apiKey: String?,
+    copied: String?,
+    copy: (String) -> Unit,
+    onEnabled: (Boolean) -> Unit,
+    onNewKey: () -> Unit,
+) {
+    var confirmNewKey by remember { mutableStateOf(false) }
+    SectionCard("API key") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Require an API key", style = MaterialTheme.typography.bodyLarge)
+                Muted(
+                    if (apiKey == null) "Off: anyone on this Wi-Fi can use the API and the WebGUI."
+                    else "On: apps and the WebGUI must send this key."
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = apiKey != null,
+                onCheckedChange = onEnabled,
+                colors = SwitchDefaults.colors(checkedTrackColor = LighthouseColors.Accent),
+            )
+        }
+        if (apiKey != null) {
+            UrlLine(apiKey, caption = "Tap to copy", copied = copied, onCopy = copy, size = 14)
+            Muted("Apps: Authorization: Bearer <key>, or the API key field in OpenCode / Continue. The WebGUI asks for it once per browser.")
+            OutlinedButton(onClick = { confirmNewKey = true }, modifier = Modifier.fillMaxWidth()) { Text("Make a new key") }
+        }
+    }
+    if (confirmNewKey) {
+        AlertDialog(
+            onDismissRequest = { confirmNewKey = false },
+            title = { Text("Make a new key?") },
+            text = { Text("Apps and browsers using the current key stop working until you give them the new one.") },
+            confirmButton = { TextButton(onClick = { confirmNewKey = false; onNewKey() }) { Text("New key") } },
+            dismissButton = { TextButton(onClick = { confirmNewKey = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
 private fun UrlLine(url: String, caption: String, copied: String?, onCopy: (String) -> Unit, size: Int = 17) {
     Column(
         Modifier
@@ -249,8 +299,10 @@ private fun ServerScreenPreview() {
                 hostnameUrl = "http://lighthouse.local:8080",
                 ipUrls = listOf("http://192.168.1.23:8080"),
                 installedModels = 2,
+                apiKey = "lh-7Kq2mXa9Rt4bWn3ZpL8cVf6HyD5sJe2u",
             ),
             onStart = {}, onStop = {}, onOpen = {}, onShare = {}, onManageModels = {},
+            onApiKeyEnabled = {}, onNewApiKey = {},
         )
     }
 }

@@ -7,6 +7,7 @@ import io.github.davidsakbulut.lighthouse.scheduler.DefaultInferenceScheduler
 import io.github.davidsakbulut.lighthouse.server.LighthouseServer
 import io.github.davidsakbulut.lighthouse.server.ServerConfig
 import io.github.davidsakbulut.lighthouse.server.ServerDependencies
+import io.github.davidsakbulut.lighthouse.service.ApiKeyStore
 import io.github.davidsakbulut.lighthouse.service.ServerController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,8 +32,10 @@ class AppContainer(context: Context) {
         resolveEngine = { modelId -> engine.takeIf { it.getStatus().loadedModelId == modelId } },
     )
 
+    val apiKeys = ApiKeyStore(context.applicationContext)
+
     val server = LighthouseServer(
-        ServerConfig(port = PORT, mdnsName = "lighthouse"),
+        ServerConfig(port = PORT, mdnsName = "lighthouse", apiKey = apiKeys::current),
         ServerDependencies(
             scheduler = scheduler,
             models = models,

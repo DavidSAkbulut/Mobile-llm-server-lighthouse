@@ -69,8 +69,14 @@ function headers(json = false): Record<string, string> {
   return h;
 }
 
+/** Fired on every 401 so the app can ask for the key (App.tsx shows the dialog). */
+export const UNAUTHORIZED_EVENT = 'lighthouse:unauthorized';
+
 async function toError(res: Response): Promise<ApiError> {
-  if (res.status === 401) return new ApiError(401, 'API key required — set it in the sidebar.');
+  if (res.status === 401) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    return new ApiError(401, getApiKey() ? 'The API key is wrong or was changed on the phone.' : 'This server requires an API key.');
+  }
   let message = `HTTP ${res.status}`;
   try {
     const body = await res.json();

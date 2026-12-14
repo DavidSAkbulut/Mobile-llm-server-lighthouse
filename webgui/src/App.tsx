@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Route, Routes, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import Sidebar from './components/Sidebar';
 import ChatPage from './pages/ChatPage';
 import ServerPage from './pages/ServerPage';
+import ApiKeyDialog from './components/ApiKeyDialog';
+import { UNAUTHORIZED_EVENT } from './api/client';
 import { useChats } from './store/chats';
 
 export default function App() {
@@ -11,6 +13,13 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
   const openSidebar = () => setSidebarOpen(true);
+  const [askKey, setAskKey] = useState(false);
+
+  useEffect(() => {
+    const onUnauthorized = () => setAskKey(true);
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
 
   return (
     <div className="flex h-full">
@@ -44,6 +53,7 @@ export default function App() {
           <Route path="*" element={<ChatPage chat={active} updateMessages={updateMessages} onOpenSidebar={openSidebar} />} />
         </Routes>
       </div>
+      {askKey && <ApiKeyDialog onClose={() => setAskKey(false)} />}
     </div>
   );
 }

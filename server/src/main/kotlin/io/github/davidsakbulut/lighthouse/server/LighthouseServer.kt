@@ -16,11 +16,8 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.install
-import io.ktor.server.auth.Authentication
-import io.ktor.server.auth.UserIdPrincipal
-import io.ktor.server.auth.authenticate
-import io.ktor.server.auth.bearer
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
@@ -30,15 +27,20 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
+import io.ktor.server.response.header
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
 
 data class ServerConfig(
     val host: String = "0.0.0.0",
     val port: Int = 8080,
-    /** When set, /v1 and /admin require `Authorization: Bearer <apiKey>`. */
-    val apiKey: String? = null,
+    /**
+     * Read on every request, so the key can change while the server runs. When it returns a
+     * key, /v1 and /admin require `Authorization: Bearer <key>`; null or blank leaves them open.
+     */
+    val apiKey: () -> String? = { null },
     /** Published over mDNS as `<name>.local`; null disables it. Must be a DNS label. */
     val mdnsName: String? = "lighthouse",
 )
@@ -131,25 +133,50 @@ fun Application.lighthouseModule(config: ServerConfig, deps: ServerDependencies,
         }
     }
 
-    install(Authentication) {
-        bearer("api-key") {
-            authenticate { credential ->
-                if (config.apiKey == null || credential.token == config.apiKey) UserIdPrincipal("client") else null
-            }
-        }
-    }
+    // Guards the API only; the WebGUI page itself loads without a key and then asks for one.
+    install(RequireApiKey) { apiKey = config.apiKey }
 
     routing {
-        authenticate("api-key", optional = config.apiKey == null) {
-            openAIRoutes(deps)
-            adminRoutes(deps, addresses)
-        }
+        openAIRoutes(deps)
+        adminRoutes(deps, addresses)
         route("/v1/{...}") { notFound() }
         route("/admin/{...}") { notFound() }
 
         // React WebGUI (single-page app): unknown paths fall back to index.html.
         staticResources("/", "webgui") {
             default("index.html")
+        }
+    }
+}
+
+class RequireApiKeyConfig {
+    var apiKey: () -> String? = { null }
+}
+
+/**
+ * Checks `Authorization: Bearer <key>` on /v1 and /admin against the current key.
+ * CORS preflights and the static WebGUI pass.
+ */
+private val RequireApiKey = createApplicationPlugin("RequireApiKey", ::RequireApiKeyConfig) {
+    val currentKey = pluginConfig.apiKey
+    onCall { call ->
+        val path = call.request.local.uri.substringBefore('?')
+        val guarded = path == "/v1" || path.startsWith("/v1/") || path == "/admin" || path.startsWith("/admin/")
+        if (!guarded || call.request.local.method == HttpMethod.Options) return@onCall
+        val expected = currentKey()?.takeIf { it.isNotBlank() } ?: return@onCall
+        val given = call.request.headers[HttpHeaders.Authorization]
+            ?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }
+            ?.substring(7)?.trim()
+        val ok = given != null && MessageDigest.isEqual(given.toByteArray(), expected.toByteArray())
+        if (!ok) {
+            call.response.header(HttpHeaders.WWWAuthenticate, "Bearer")
+            call.respond(
+                HttpStatusCode.Unauthorized,
+                ErrorResponse.of(
+                    if (given == null) "This server requires an API key: send Authorization: Bearer <key>." else "Invalid API key.",
+                    "invalid_request_error",
+                ),
+            )
         }
     }
 }

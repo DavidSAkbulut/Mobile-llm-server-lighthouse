@@ -10,6 +10,8 @@ data class ServerUiState(
     val installedModels: Int = 0,
     val loadedModel: String? = null,
     val error: String? = null,
+    /** Required by /v1 and /admin when set; null means the API is open to the network. */
+    val apiKey: String? = null,
 ) {
     enum class Status { Stopped, Starting, Running }
 

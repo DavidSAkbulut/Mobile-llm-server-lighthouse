@@ -62,7 +62,9 @@ class MainActivity : ComponentActivity() {
 
         val container = appContainer
         setContent {
-            val server by container.controller.state.collectAsStateWithLifecycle()
+            val serverState by container.controller.state.collectAsStateWithLifecycle()
+            val apiKey by container.apiKeys.key.collectAsStateWithLifecycle()
+            val server = serverState.copy(apiKey = apiKey)
             val models by container.models.state.collectAsStateWithLifecycle()
             var tab by rememberSaveable { mutableIntStateOf(TAB_SERVER) }
 
@@ -99,6 +101,8 @@ class MainActivity : ComponentActivity() {
                             onOpen = ::openUrl,
                             onShare = ::shareUrl,
                             onManageModels = { tab = TAB_MODELS },
+                            onApiKeyEnabled = container.apiKeys::setEnabled,
+                            onNewApiKey = container.apiKeys::regenerate,
                             modifier = Modifier.padding(padding),
                         )
                         else -> ModelsScreen(

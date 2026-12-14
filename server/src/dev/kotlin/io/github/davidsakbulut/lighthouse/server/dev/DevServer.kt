@@ -85,7 +85,7 @@ fun main() {
         models = models,
         engineStatus = { listOf(engine.getStatus()) },
     )
-    val server = LighthouseServer(ServerConfig(port = 8080, apiKey = apiKey), deps)
+    val server = LighthouseServer(ServerConfig(port = 8080, apiKey = { apiKey }), deps)
     server.start()
     println("LLM-Mobile-Lighthouse dev server" + if (apiKey != null) " (API key required)" else "")
     println("  Local:   http://localhost:8080")
