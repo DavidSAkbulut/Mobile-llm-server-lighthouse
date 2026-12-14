@@ -1,5 +1,7 @@
 package io.github.davidsakbulut.lighthouse.scheduler
 
+import io.github.davidsakbulut.lighthouse.inference.EmbeddingRequest
+import io.github.davidsakbulut.lighthouse.inference.EmbeddingResult
 import io.github.davidsakbulut.lighthouse.inference.GenerationEvent
 import io.github.davidsakbulut.lighthouse.inference.GenerationRequest
 import kotlinx.coroutines.flow.Flow
@@ -7,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 interface InferenceScheduler {
 
     fun schedule(request: GenerationRequest): Flow<GenerationEvent>
+
+    /** Runs under the same queue and concurrency limit as generations: both use the one model. */
+    suspend fun embed(request: EmbeddingRequest): EmbeddingResult
 
     suspend fun cancel(requestId: String)
 

@@ -34,10 +34,12 @@ The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256:
 
 ## What it does
 
-- **Runs models on the phone** with llama.cpp, built through the NDK. Any GGUF model works.
+- **Chat on the phone itself**: the app opens on a **Chat** tab, the WebGUI inside the app. The message box sits on top of the keyboard, the paperclip opens the phone's file picker, and the app passes the API key itself.
+- **Runs models on the phone** with llama.cpp, built through the NDK. Any GGUF model works. The CPU code is built in several variants (plain ARMv8, dotprod, fp16, i8mm, ARMv9); at startup the fastest one the phone's CPU supports is loaded, so new phones use dotprod/i8mm and old ones still run. The Server tab shows it, e.g. "CPU (fp16, dotprod)".
 - **OpenAI-compatible API** on port 8080, so OpenCode, Continue, Cline and other OpenAI clients can use the phone as their model.
-- **WebGUI**: chat and server status in any browser, at `http://lighthouse.local:8080` or the phone's IP. Nothing to install on the other device. Attach text files (code, notes, CSV, JSON) with the paperclip; the model reads their text.
-- **Web search** (optional): add a [Brave Search API](https://brave.com/search/api/) key on the Server tab, then turn on **Web** next to the WebGUI message box. The phone searches, the model answers from the results and cites them, and the sources are listed under the answer. The key stays on the phone; search words go from the phone to Brave. Also available as `GET /admin/v1/search?q=...`.
+- **WebGUI**: chat and server status in any browser, at `http://lighthouse.local:8080` or the phone's IP. Nothing to install on the other device. Attach text files (code, notes, CSV, JSON; up to 20 MB) with the paperclip; the model reads their text. A file longer than the model can read at once is cut to its start plus the parts that best match the question (keyword ranking), shown as "6/669 parts" under the message.
+- **OpenAI-compatible API** also covers `/v1/completions` (plain text completion, e.g. code autocomplete) and `/v1/embeddings` (vectors for search and RAG), with `stop` sequences on both completion endpoints.
+- **Web search**, free and without a key: turn on **Web** next to the WebGUI message box. The phone searches DuckDuckGo (and Wikipedia's search API when DuckDuckGo is busy: it briefly blocks networks that search very often), the model answers from the results and cites them, and the sources are listed under the answer. Search words go from the phone to those sites; turn it off on the Server tab. Also available as `GET /admin/v1/search?q=...`.
 - **Model manager**:
   - Download from a curated list (Qwen2.5, Llama 3.2, Gemma 3, SmolLM2, Qwen3). Downloads resume after interruptions.
   - Or import a `.gguf` file, or download one from a link.
@@ -47,6 +49,7 @@ The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256:
   - If the GPU can't start or load the model, the app falls back to the CPU on its own.
   - The Models tab has a switch to turn the GPU off.
 - **Optional API key**: turn it on in the Server tab and apps must send it. The WebGUI asks for it once per browser.
+- **Port setting** (Server tab): 8080 by default. Choose any port from 1024 to 65535 if another app already uses 8080; a running server moves to the new port at once.
 - **Runs in the background** as a foreground service with a notification, so the server stays up with the screen off.
 
 ### Which model fits my phone?
@@ -109,13 +112,22 @@ The traffic is plain HTTP, so anyone on the same Wi-Fi who can watch the network
 |--------|------|-------------|
 | GET | `/v1/models` | The loaded model |
 | GET | `/v1/models/{id}` | One model |
-| POST | `/v1/chat/completions` | Chat, with streaming (SSE) |
+| POST | `/v1/chat/completions` | Chat, with streaming (SSE) and `stop` |
+| POST | `/v1/completions` | Text completion of a raw prompt (no chat template), with streaming, `stop` and `echo` |
+| POST | `/v1/embeddings` | One normalized vector per input string; `encoding_format` `float` or `base64`, `dimensions` |
+| GET | `/admin/v1/search?q=` | Web search through the phone (DuckDuckGo, Wikipedia as fallback) |
 | GET | `/admin/v1/status` | Addresses, uptime, queue, loaded model, CPU or GPU |
 | GET | `/admin/v1/models` | Models on the phone |
 | POST | `/admin/v1/models/{id}/load` | Load a model (replaces the loaded one) |
 | POST | `/admin/v1/models/{id}/unload` | Unload a model |
 
-`/v1/completions` and `/v1/embeddings` exist but return `501 Not Implemented` for now.
+**Embeddings:** any loaded model can make them. Chat models give usable vectors (mean pooled); a dedicated embedding model such as `nomic-embed-text-v1.5` (import its GGUF on the Models tab) gives better search results. The server holds one model at a time, so a phone serving chat and embeddings together uses the chat model for both.
+
+```bash
+curl http://lighthouse.local:8080/v1/embeddings \
+  -H "Content-Type: application/json" \
+  -d '{"model": "qwen2.5-0.5b-instruct-q4_k_m", "input": ["first text", "second text"]}'
+```
 
 ---
 
@@ -234,8 +246,18 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 **Done in v1.3.0**
 - [x] Web search in the WebGUI through Brave Search, with sources
 
+**Done in v1.4.0**
+- [x] `/v1/completions` and `/v1/embeddings`; `stop` sequences
+- [x] Port setting on the Server tab
+- [x] Web search without a key (DuckDuckGo, Wikipedia as fallback) replaces the Brave Search key
+- [x] Chat tab: the WebGUI inside the app, as its home page, with file picking and keyboard-aware layout
+- [x] Big attachments (up to 20 MB) cut to the parts matching the question
+- [x] CPU variants picked at runtime (dotprod, fp16, i8mm): about 2x faster prompt reading on recent phones
+- [x] Long prompts read in slices: Stop works while a prompt is being read; mild repeat penalty
+
 **Next**
-- [ ] `/v1/completions` and `/v1/embeddings`
+- [ ] GPU on Vulkan 1.1 drivers (Adreno 6xx/710): ggml's Vulkan backend needs 1.2; mapping 1.2 features to 1.1 extensions gets the device up, but some compute pipelines still fail on the Adreno 710 driver. OpenCL (Adreno) is the other route.
+- [ ] Notice a client that disconnects while a long prompt is being read (non-streaming requests run to the end today)
 - [ ] Hugging Face search inside the app
 - [ ] MLC LLM engine adapter
 - [ ] v2.0: Mesh LLM, inference spread across several phones on the same network

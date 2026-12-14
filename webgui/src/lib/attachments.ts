@@ -1,7 +1,10 @@
 import type { Attachment, Message } from '../store/chats';
 
-/** Local models read text only. Larger files are refused: they would not fit the context anyway. */
-export const MAX_FILE_BYTES = 256 * 1024;
+/**
+ * Local models read text only. Files bigger than the model's context are cut to the parts that
+ * match the question when sent (lib/excerpts.ts), so this only guards the phone's memory.
+ */
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 const LANG: Record<string, string> = {
   ts: 'ts', tsx: 'tsx', js: 'js', jsx: 'jsx', kt: 'kotlin', kts: 'kotlin', java: 'java', py: 'python',
@@ -13,7 +16,7 @@ const LANG: Record<string, string> = {
 /** Reads a text file, or returns why it cannot be attached. */
 export async function readTextFile(file: File): Promise<Attachment | string> {
   if (file.size > MAX_FILE_BYTES) {
-    return `${file.name} is ${Math.round(file.size / 1024)} KB; files up to ${MAX_FILE_BYTES / 1024} KB can be attached.`;
+    return `${file.name} is ${Math.round(file.size / 1024 / 1024)} MB; text files up to ${MAX_FILE_BYTES / 1024 / 1024} MB can be attached.`;
   }
   const text = await file.text();
   // NUL bytes or many undecodable characters mean a binary file (image, PDF, archive...).
@@ -47,7 +50,10 @@ function filesAndText(m: Message): string {
   if (!m.files?.length) return m.content;
   const blocks = m.files.map((f) => {
     const lang = LANG[f.name.split('.').pop()?.toLowerCase() ?? ''] ?? '';
-    return `File: ${f.name}\n\`\`\`${lang}\n${f.text.replace(/\s+$/, '')}\n\`\`\``;
+    const note = f.excerpt
+      ? ` (too long to read whole: ${f.excerpt.shown} of ${f.excerpt.total} parts, the ones matching the question; […] marks skipped text)`
+      : '';
+    return `File: ${f.name}${note}\n\`\`\`${lang}\n${f.text.replace(/\s+$/, '')}\n\`\`\``;
   });
   return [...blocks, m.content].filter(Boolean).join('\n\n');
 }

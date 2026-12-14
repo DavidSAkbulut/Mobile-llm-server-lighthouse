@@ -33,7 +33,7 @@ export interface AdminStatus {
   queueSize: number;
   activeRequests: string[];
   engines: EngineStatus[];
-  /** True when the phone has a web search key. */
+  /** True when web search is on in the app. */
   webSearch?: boolean;
 }
 
@@ -56,7 +56,21 @@ export class ApiError extends Error {
 
 const API_KEY_STORAGE = 'lighthouse.apiKey';
 
+/** Set by the Android app when the WebGUI runs inside it (Chat tab); it knows the current key. */
+type AppBridge = { apiKey(): string };
+
+function appBridge(): AppBridge | undefined {
+  return (window as { LighthouseApp?: AppBridge }).LighthouseApp;
+}
+
+/** True inside the Android app's Chat tab, where the app supplies the key itself. */
+export function inApp(): boolean {
+  return appBridge() !== undefined;
+}
+
 export function getApiKey(): string {
+  const app = appBridge();
+  if (app) return app.apiKey();
   return localStorage.getItem(API_KEY_STORAGE) ?? '';
 }
 
@@ -103,7 +117,7 @@ async function getJson<T>(path: string): Promise<T> {
 
 export const fetchModels = () => getJson<{ data: { id: string }[] }>('/v1/models').then((r) => r.data.map((m) => m.id));
 export const fetchStatus = () => getJson<AdminStatus>('/admin/v1/status');
-/** Searches the web through the phone (its Brave key never reaches the browser). */
+/** Searches the web through the phone: browsers cannot call search sites directly (CORS). */
 export const searchWeb = (q: string, count = 5) =>
   getJson<{ query: string; results: SearchResult[] }>(`/admin/v1/search?q=${encodeURIComponent(q)}&count=${count}`).then((r) => r.results);
 export const fetchAdminModels = () => getJson<ModelDescriptor[]>('/admin/v1/models');

@@ -1,9 +1,9 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import clsx from 'clsx';
 import { KeyRound, MessageSquare, Plus, Server, Trash2, X } from 'lucide-react';
 import type { Chat } from '../store/chats';
-import { getApiKey, setApiKey } from '../api/client';
+import { getApiKey, inApp, setApiKey } from '../api/client';
 
 interface Props {
   chats: Chat[];
@@ -80,7 +80,8 @@ export default function Sidebar({ chats, activeId, onSelect, onNew, onDelete, on
         ))}
       </nav>
 
-      <form
+      {/* In the phone's own app the key comes from the app, so there is nothing to type. */}
+      {!inApp() && <form
         className="p-3 border-t border-lh-border space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
@@ -104,7 +105,7 @@ export default function Sidebar({ chats, activeId, onSelect, onNew, onDelete, on
             {saved ? 'Saved' : 'Save'}
           </button>
         </div>
-      </form>
+      </form>}
     </aside>
   );
 }

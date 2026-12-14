@@ -21,6 +21,7 @@ kotlin {
 
 dependencies {
     implementation(project(":android-app:core-design"))
+    implementation(project(":core:core-network"))
     implementation(libs.zxing.core)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

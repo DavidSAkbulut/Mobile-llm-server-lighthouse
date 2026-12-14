@@ -43,6 +43,8 @@ class LlmServerService : Service() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var running = false
     private var notifiedUrl: String? = null
+    private var serverJob: kotlinx.coroutines.Job? = null
+    private var modelRestored = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -51,34 +53,55 @@ class LlmServerService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_RESTART && running) {
+            // New port: close the old listener, then open the new one in the same service.
+            serverJob?.cancel()
+            startInForeground(buildNotification(null)) // each startForegroundService call needs this
+            notifiedUrl = null
+            startServer(stopOld = true)
+            return START_STICKY
+        }
         if (running) return START_STICKY
         running = true
 
-        val container = appContainer
-        container.controller.update { it.copy(status = ServerUiState.Status.Starting, error = null) }
         startInForeground(buildNotification(null))
         acquireLocks()
+        startServer()
+        return START_STICKY
+    }
 
-        scope.launch {
+    private fun startServer(stopOld: Boolean = false) {
+        val container = appContainer
+        container.controller.update { it.copy(status = ServerUiState.Status.Starting, error = null) }
+        serverJob = scope.launch {
+            if (stopOld) runCatching { container.server.stop() }
+            val server = container.serverForCurrentPort()
             try {
-                container.server.start()
+                server.start()
             } catch (e: Throwable) {
                 Log.e(TAG, "Server failed to start", e)
-                container.controller.update {
-                    it.copy(status = ServerUiState.Status.Stopped, error = "Could not open port ${io.github.davidsakbulut.lighthouse.AppContainer.PORT}: ${e.message}")
+                val inUse = generateSequence(e) { it.cause }.any { it is java.net.BindException }
+                val message = if (inUse) {
+                    "Port ${server.port} is already used by another app. Choose another port below and start again."
+                } else {
+                    "Could not open port ${server.port}: ${e.message}"
                 }
+                runCatching { server.stop() }
+                container.controller.update { it.copy(status = ServerUiState.Status.Stopped, error = message) }
                 running = false
                 stopSelf()
                 return@launch
             }
-            watchNetwork()
-            launch { container.models.restoreLastLoaded() }
+            if (networkCallback == null) watchNetwork()
+            if (!modelRestored) {
+                modelRestored = true
+                launch { container.models.restoreLastLoaded() }
+            }
             while (isActive) {
                 publishState()
                 delay(3_000)
             }
         }
-        return START_STICKY
     }
 
     private suspend fun publishState() {
@@ -177,6 +200,7 @@ class LlmServerService : Service() {
         private const val CHANNEL_ID = "server"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "io.github.davidsakbulut.lighthouse.STOP_SERVER"
+        private const val ACTION_RESTART = "io.github.davidsakbulut.lighthouse.RESTART_SERVER"
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, LlmServerService::class.java))
@@ -184,6 +208,11 @@ class LlmServerService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, LlmServerService::class.java))
+        }
+
+        /** Moves a running server to the port chosen now; starts it when it is stopped. */
+        fun restart(context: Context) {
+            context.startForegroundService(Intent(context, LlmServerService::class.java).setAction(ACTION_RESTART))
         }
     }
 }

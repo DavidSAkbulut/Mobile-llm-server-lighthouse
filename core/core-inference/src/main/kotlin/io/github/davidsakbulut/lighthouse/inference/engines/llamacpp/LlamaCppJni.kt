@@ -21,6 +21,8 @@ internal object LlamaCppJni {
         requestId: String,
         roles: Array<String>,
         contents: Array<String>,
+        /** Used as is when not null; roles/contents are then ignored. */
+        rawPrompt: String?,
         contextLength: Int,
         threads: Int,
         temperature: Float,
@@ -28,6 +30,20 @@ internal object LlamaCppJni {
         maxTokens: Int,
         callback: TokenCallback,
     )
+
+    /**
+     * One pooled, unnormalized embedding per text; tokenCountOut[0] gets the tokens read.
+     * Throws IllegalStateException("code:message") on failure.
+     */
+    external fun nativeEmbed(
+        modelHandle: Long,
+        /** nativeCancel(requestId) stops it before the next input. */
+        requestId: String,
+        texts: Array<String>,
+        contextLength: Int,
+        threads: Int,
+        tokenCountOut: IntArray,
+    ): Array<FloatArray>
 
     external fun nativeCancel(requestId: String)
 
@@ -44,6 +60,9 @@ internal object LlamaCppJni {
 
     /** True once the GPU failed to load a model; the engine then stays on the CPU. */
     external fun nativeGpuFailed(): Boolean
+
+    /** Instruction sets of the CPU code picked for this phone ("DOTPROD FP16_VA ..."); empty for plain ARMv8. */
+    external fun nativeCpuFeatures(): String
 
     interface TokenCallback {
         /** UTF-8 bytes that always end on a complete code point. Return false to stop. */

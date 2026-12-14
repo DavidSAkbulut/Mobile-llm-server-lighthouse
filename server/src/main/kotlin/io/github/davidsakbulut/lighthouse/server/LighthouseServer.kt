@@ -70,12 +70,21 @@ class LighthouseServer(
     private val deps: ServerDependencies,
 ) {
     private var server: EmbeddedServer<*, *>? = null
+
+    val port: Int get() = config.port
     private val mdns = config.mdnsName?.let { MdnsAdvertiser(it, config.port, "LLM-Mobile-Lighthouse") }
     private val mdnsExecutor = Executors.newSingleThreadExecutor { Thread(it, "lighthouse-mdns").apply { isDaemon = true } }
     @Volatile private var advertisedIp: String? = null
 
+    /** Throws [java.net.BindException] when another app already listens on the port. */
     fun start() {
         if (server != null) return
+        // Ktor's CIO engine binds in a background coroutine, where a taken port would be an uncaught
+        // exception that kills the app. Bind once here so the caller gets the error instead.
+        java.net.ServerSocket().use { probe ->
+            probe.reuseAddress = true
+            probe.bind(java.net.InetSocketAddress(config.host, config.port))
+        }
         server = embeddedServer(CIO, port = config.port, host = config.host) {
             lighthouseModule(config, deps, ::addresses)
         }.start(wait = false)
@@ -111,6 +120,8 @@ val ServerJson = Json {
     ignoreUnknownKeys = true
     explicitNulls = false
     encodeDefaults = true
+    // `"n": null`, `"echo": null` and the like mean "use the default", as OpenAI treats them.
+    coerceInputValues = true
 }
 
 fun Application.lighthouseModule(config: ServerConfig, deps: ServerDependencies, addresses: () -> ServerAddresses) {

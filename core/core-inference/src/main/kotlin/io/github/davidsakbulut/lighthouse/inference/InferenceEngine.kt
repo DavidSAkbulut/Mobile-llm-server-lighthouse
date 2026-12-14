@@ -14,6 +14,10 @@ interface InferenceEngine {
 
     fun generate(request: GenerationRequest): Flow<GenerationEvent>
 
+    /** One vector per input, from the loaded model. Engines without embeddings return an Error. */
+    suspend fun embed(request: EmbeddingRequest): EmbeddingResult =
+        EmbeddingResult.Error("unsupported_model", "The $engineId engine cannot make embeddings")
+
     suspend fun cancel(requestId: String)
 
     suspend fun getStatus(): EngineStatus
@@ -63,7 +67,30 @@ data class GenerationRequest(
     val maxTokens: Int = 2048,
     val stream: Boolean = true,
     val systemPrompt: String? = null,
+    /** Text sent to the model as is, without the chat template (/v1/completions); replaces [messages]. */
+    val prompt: String? = null,
 )
+
+data class EmbeddingRequest(
+    val requestId: String,
+    val modelId: String,
+    val inputs: List<String>,
+)
+
+sealed interface EmbeddingResult {
+    /** [vectors] are L2-normalized, one per input, in input order. */
+    data class Success(val vectors: List<FloatArray>, val promptTokens: Int) : EmbeddingResult
+    data class Error(val code: String, val message: String) : EmbeddingResult
+}
+
+/** Scales [v] to length 1, as OpenAI returns embeddings; a zero vector stays zero. */
+fun l2Normalize(v: FloatArray): FloatArray {
+    var sum = 0.0
+    for (x in v) sum += x.toDouble() * x
+    val norm = kotlin.math.sqrt(sum)
+    if (norm == 0.0) return v.copyOf()
+    return FloatArray(v.size) { (v[it] / norm).toFloat() }
+}
 
 data class ChatMessage(
     val role: String,
@@ -74,7 +101,8 @@ sealed interface GenerationEvent {
     data class Started(val requestId: String) : GenerationEvent
     data class Token(val text: String) : GenerationEvent
     data class ToolCall(val name: String, val arguments: String) : GenerationEvent
-    data class Completed(val usage: TokenUsage?) : GenerationEvent
+    /** [finishReason] overrides the one derived from usage, e.g. "stop" after a stop sequence. */
+    data class Completed(val usage: TokenUsage?, val finishReason: String? = null) : GenerationEvent
     data class Failed(val code: String, val message: String) : GenerationEvent
 }
 

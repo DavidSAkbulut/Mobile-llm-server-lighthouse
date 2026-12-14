@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.davidsakbulut.lighthouse"
         minSdk = 28
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
 
         externalNativeBuild {
             cmake {
@@ -58,6 +58,9 @@ android {
         // debug also builds x86_64 for the emulator; release ships only what phones run.
         debug {
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            // Installs next to the release app (different signing key) instead of failing over it.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
         }
         release {
             ndk { abiFilters += listOf("arm64-v8a") }
@@ -75,6 +78,11 @@ android {
         compose = true
     }
     packaging {
+        // Keep the .so files as real files on the phone: ggml lists its library folder to pick
+        // the CPU variant (dotprod, i8mm ...) that this phone supports.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += listOf(
                 "/META-INF/{AL2.0,LGPL2.1}",

@@ -1,5 +1,7 @@
 package io.github.davidsakbulut.lighthouse.scheduler
 
+import io.github.davidsakbulut.lighthouse.inference.EmbeddingRequest
+import io.github.davidsakbulut.lighthouse.inference.EmbeddingResult
 import io.github.davidsakbulut.lighthouse.inference.GenerationEvent
 import io.github.davidsakbulut.lighthouse.inference.GenerationRequest
 import io.github.davidsakbulut.lighthouse.inference.InferenceEngine
@@ -24,17 +26,10 @@ class DefaultInferenceScheduler(
     private val active = ConcurrentHashMap<String, InferenceEngine>()
 
     override fun schedule(request: GenerationRequest): Flow<GenerationEvent> = flow {
-        if (waiting.incrementAndGet() > policy.queueCapacity) {
-            waiting.decrementAndGet()
-            emit(GenerationEvent.Failed("queue_full", "Server is busy, try again shortly"))
+        if (!admit()) {
+            emit(GenerationEvent.Failed("queue_full", BUSY))
             return@flow
         }
-        try {
-            permits.acquire()
-        } finally {
-            waiting.decrementAndGet()
-        }
-
         try {
             val engine = resolveEngine(request.modelId)
             if (engine == null) {
@@ -49,6 +44,33 @@ class DefaultInferenceScheduler(
         }
     }
 
+    override suspend fun embed(request: EmbeddingRequest): EmbeddingResult {
+        if (!admit()) return EmbeddingResult.Error("queue_full", BUSY)
+        try {
+            val engine = resolveEngine(request.modelId)
+                ?: return EmbeddingResult.Error("model_not_loaded", "Model ${request.modelId} is not loaded")
+            active[request.requestId] = engine
+            return engine.embed(request)
+        } finally {
+            active.remove(request.requestId)
+            permits.release()
+        }
+    }
+
+    /** Waits for a free slot; false (nothing held) when the queue is already full. */
+    private suspend fun admit(): Boolean {
+        if (waiting.incrementAndGet() > policy.queueCapacity) {
+            waiting.decrementAndGet()
+            return false
+        }
+        try {
+            permits.acquire()
+        } finally {
+            waiting.decrementAndGet()
+        }
+        return true
+    }
+
     override suspend fun cancel(requestId: String) {
         active[requestId]?.cancel(requestId)
     }
@@ -56,4 +78,8 @@ class DefaultInferenceScheduler(
     override suspend fun getQueueSize(): Int = waiting.get()
 
     override suspend fun getActiveRequests(): List<String> = active.keys.toList()
+
+    private companion object {
+        const val BUSY = "Server is busy, try again shortly"
+    }
 }

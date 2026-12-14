@@ -14,13 +14,19 @@ endif()
 # (user name included) would end up in the shipped library. Set in CMAKE_*_FLAGS rather
 # than add_compile_options so the nested Shaderc build gets it too.
 get_filename_component(LIGHTHOUSE_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -ffile-prefix-map=${LIGHTHOUSE_REPO_ROOT}/=lighthouse/")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ffile-prefix-map=${LIGHTHOUSE_REPO_ROOT}/=lighthouse/")
+# Quoted, so a checkout under a path with spaces (C:/Users/First Last/...) still works.
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} \"-ffile-prefix-map=${LIGHTHOUSE_REPO_ROOT}/=lighthouse/\"")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} \"-ffile-prefix-map=${LIGHTHOUSE_REPO_ROOT}/=lighthouse/\"")
 
 # llama.cpp (git submodule). Options follow llama.cpp/docs/android.md: the NDK picks the
 # CPU features per ABI, so no -march=native, and OpenMP/llamafile/OpenSSL stay off.
 set(LLAMA_CPP_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp)
-set(BUILD_SHARED_LIBS     OFF CACHE BOOL "" FORCE)
+# The CPU code is built in several variants (plain ARMv8, +dotprod, +fp16, +i8mm, ARMv9 ...);
+# at startup ggml checks the CPU's features (getauxval) and loads the fastest one it supports,
+# so new phones get dotprod/i8mm and old ones still run. This needs shared libraries.
+set(BUILD_SHARED_LIBS     ON  CACHE BOOL "" FORCE)
+set(GGML_BACKEND_DL       ON  CACHE BOOL "" FORCE)
+set(GGML_CPU_ALL_VARIANTS ON  CACHE BOOL "" FORCE)
 set(GGML_NATIVE           OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP           OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE        OFF CACHE BOOL "" FORCE)
@@ -56,6 +62,13 @@ if(LIGHTHOUSE_VULKAN)
     endif()
     file(WRITE ${_host_toolchain} "${_content}")
     set(GGML_VULKAN_SHADERS_GEN_TOOLCHAIN ${_host_toolchain} CACHE FILEPATH "" FORCE)
+endif()
+
+# Under a path with spaces CMake calls clang++ by its 8.3 short name (CLANG_~1.EXE); clang then
+# links as plain C and leaves out the C++ library. Name it for every library (llama, ggml, the
+# CPU variants); harmless when clang++ adds it too.
+if(ANDROID_STL STREQUAL "c++_shared")
+    set(CMAKE_CXX_STANDARD_LIBRARIES "${CMAKE_CXX_STANDARD_LIBRARIES} -lc++_shared")
 endif()
 
 add_subdirectory(${LLAMA_CPP_DIR} llama_build)

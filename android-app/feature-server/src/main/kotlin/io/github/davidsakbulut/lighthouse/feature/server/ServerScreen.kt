@@ -44,7 +44,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import io.github.davidsakbulut.lighthouse.network.ServerPort
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +65,8 @@ fun ServerScreen(
     onManageModels: () -> Unit,
     onApiKeyEnabled: (Boolean) -> Unit,
     onNewApiKey: () -> Unit,
-    onSearchKey: (String) -> Unit,
+    onWebSearchEnabled: (Boolean) -> Unit,
+    onPort: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -99,16 +102,18 @@ fun ServerScreen(
                         }
                     }
                 }
-                ServerUiState.Status.Starting -> SectionCard("Starting…") { Muted("Opening port 8080 and announcing the server on the network.") }
+                ServerUiState.Status.Starting -> SectionCard("Starting…") { Muted("Opening port ${state.port} and announcing the server on the network.") }
                 ServerUiState.Status.Stopped -> SectionCard("Server is stopped") {
                     Muted("Start it to let other devices on this Wi-Fi use the models on this phone.")
                     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
 
+            PortCard(state.port, running = state.status != ServerUiState.Status.Stopped, onPort)
+
             ApiKeyCard(state.apiKey, copied, copy, onApiKeyEnabled, onNewApiKey)
 
-            WebSearchCard(state.searchKey, onSearchKey, onOpen)
+            WebSearchCard(state.webSearch, onWebSearchEnabled)
 
             SectionCard("Models") {
                 Text(
@@ -252,45 +257,57 @@ private fun ApiKeyCard(
 }
 
 @Composable
-private fun WebSearchCard(key: String?, onSave: (String) -> Unit, onOpen: (String) -> Unit) {
-    var draft by remember { mutableStateOf("") }
-    SectionCard("Web search") {
-        Text(
-            if (key == null) "Off" else "On: Brave Search, key ending in ${key.takeLast(4)}",
-            style = MaterialTheme.typography.bodyLarge,
-        )
+private fun PortCard(port: Int, running: Boolean, onPort: (Int) -> Unit) {
+    var draft by remember(port) { mutableStateOf(port.toString()) }
+    val parsed = ServerPort.parse(draft)
+    SectionCard("Port") {
         Muted(
-            "Lets the WebGUI look things up on the internet. Turn on \"Web\" next to the message box; " +
-                "the phone searches, and the model answers from the results with links to the sources."
+            "The server listens on port $port. Change it if another app already uses this port, " +
+                "or to run two servers on one phone."
         )
-        Muted(
-            "Needs a Brave Search API key. Your search words go from " +
-                "this phone to Brave; the key never leaves the phone."
-        )
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it.trim() },
-            label = { Text(if (key == null) "Brave Search API key" else "New key") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { onSave(draft); draft = "" },
-                enabled = draft.length >= 10,
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { text -> draft = text.filter(Char::isDigit).take(5) },
+                label = { Text("Port") },
+                singleLine = true,
+                isError = parsed == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = { parsed?.let(onPort) },
+                enabled = parsed != null && parsed != port,
                 colors = ButtonDefaults.buttonColors(containerColor = LighthouseColors.Accent),
-            ) { Text("Save key") }
-            if (key != null) {
-                OutlinedButton(onClick = { onSave("") }, modifier = Modifier.weight(1f)) {
-                    Text("Turn off", color = MaterialTheme.colorScheme.error)
-                }
+            ) { Text(if (running) "Apply" else "Save") }
+        }
+        Muted(
+            if (parsed == null) "Enter a number from ${ServerPort.MIN} to ${ServerPort.MAX}."
+            else if (running) "Applying restarts the server on the new port. Apps and bookmarks need the new address."
+            else "Used the next time the server starts."
+        )
+    }
+}
+
+@Composable
+private fun WebSearchCard(enabled: Boolean, onEnabled: (Boolean) -> Unit) {
+    SectionCard("Web search") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Allow web search", style = MaterialTheme.typography.bodyLarge)
+                Muted(if (enabled) "On: DuckDuckGo, or Wikipedia when DuckDuckGo is busy. Free, no key." else "Off: the WebGUI cannot search the web.")
             }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = enabled,
+                onCheckedChange = onEnabled,
+                colors = SwitchDefaults.colors(checkedTrackColor = LighthouseColors.Accent),
+            )
         }
-        TextButton(onClick = { onOpen("https://brave.com/search/api/") }) {
-            Text("Get a key at brave.com/search/api", color = LighthouseColors.Accent)
-        }
+        Muted(
+            "Turn on \"Web\" next to the WebGUI message box: the phone searches, and the model answers from " +
+                "the results with links to the sources. Search words go from this phone to DuckDuckGo and Wikipedia."
+        )
     }
 }
 
@@ -350,7 +367,7 @@ private fun ServerScreenPreview() {
                 apiKey = "lh-7Kq2mXa9Rt4bWn3ZpL8cVf6HyD5sJe2u",
             ),
             onStart = {}, onStop = {}, onOpen = {}, onShare = {}, onManageModels = {},
-            onApiKeyEnabled = {}, onNewApiKey = {}, onSearchKey = {},
+            onApiKeyEnabled = {}, onNewApiKey = {}, onWebSearchEnabled = {}, onPort = {},
         )
     }
 }

@@ -1,6 +1,12 @@
 #include <jni.h>
 #include <android/log.h>
+#include <dlfcn.h>
+#include <unistd.h>
+#include <cstdio>
+#include <thread>
+#include <cstring>
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -17,6 +23,70 @@
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 static std::unordered_map<std::string, std::atomic<bool>*> g_cancel_flags;
+static constexpr int32_t PROMPT_BATCH = 512;
+
+// Cancels that came before their request reached native code (a client that left at once).
+// Kept briefly, under g_mutex; a request starting with one of these ids stops right away.
+static std::unordered_map<std::string, std::chrono::steady_clock::time_point> g_early_cancels;
+
+// Registers [flag] for [req]; returns true when [req] was already cancelled. Call under g_mutex.
+static bool register_cancel_flag(const std::string& req, std::atomic<bool>* flag) {
+    g_cancel_flags[req] = flag;
+    auto it = g_early_cancels.find(req);
+    if (it == g_early_cancels.end()) return false;
+    g_early_cancels.erase(it);
+    flag->store(true);
+    return true;
+}
+
+// CPU features of the ggml CPU variant picked for this phone, e.g. "DOTPROD FP16_VA MATMUL_INT8".
+static std::string g_cpu_features;
+
+// Loads the ggml backends (the best CPU variant for this CPU, Vulkan) from this library's folder.
+static void load_backends() {
+    Dl_info info{};
+    if (dladdr(reinterpret_cast<void*>(&load_backends), &info) && info.dli_fname) {
+        std::string path(info.dli_fname);
+        size_t slash = path.rfind('/');
+        ggml_backend_load_all_from_path(slash == std::string::npos ? "." : path.substr(0, slash).c_str());
+    } else {
+        ggml_backend_load_all();
+    }
+    ggml_backend_reg_t cpu = ggml_backend_reg_by_name("CPU");
+    auto get = cpu ? reinterpret_cast<ggml_backend_get_features_t>(
+        ggml_backend_reg_get_proc_address(cpu, "ggml_backend_get_features")) : nullptr;
+    if (get) {
+        for (ggml_backend_feature* f = get(cpu); f && f->name; ++f) {
+            if (std::strcmp(f->value, "1") != 0 || std::strcmp(f->name, "NEON") == 0 || std::strcmp(f->name, "ARM_FMA") == 0) continue;
+            if (!g_cpu_features.empty()) g_cpu_features += ' ';
+            g_cpu_features += f->name;
+        }
+    }
+    LOGI("ggml backends: %zu, CPU features: %s", ggml_backend_reg_count(),
+         g_cpu_features.empty() ? "baseline ARMv8" : g_cpu_features.c_str());
+}
+
+// ggml writes fatal errors (GGML_ABORT) to stderr, which Android drops; copy it to logcat.
+static void stderr_to_logcat() {
+    static int fds[2];
+    if (pipe(fds) != 0) return;
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    dup2(fds[1], STDERR_FILENO);
+    std::thread([] {
+        char line[1024];
+        ssize_t n;
+        while ((n = read(fds[0], line, sizeof(line) - 1)) > 0) {
+            line[n] = '\0';
+            __android_log_write(ANDROID_LOG_ERROR, "llama.cpp", line);
+        }
+    }).detach();
+}
+
+extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM*, void*) {
+    stderr_to_logcat();
+    load_backends();
+    return JNI_VERSION_1_6;
+}
 static std::mutex g_mutex;
 static std::once_flag g_backend_once;
 
@@ -102,8 +172,10 @@ static std::atomic<bool> g_gpu_failed{false};
 
 // Names of GPUs whose driver reports Vulkan 1.2 or newer. ggml-vulkan only checks the instance
 // version, then uses 1.2 features on any device: on a 1.1 driver (seen on Adreno 710) those
-// functions are null and loading a model crashes the app. Such GPUs are left out.
-static const std::unordered_set<std::string>& vulkan12_devices() {
+// functions are null and loading a model crashes the app. Such GPUs are left out. (Mapping the
+// 1.2 features to 1.1 extensions gets further, but Adreno 710's 1.1 driver then fails to build
+// some of ggml's compute pipelines, so these GPUs stay on the CPU for now.)
+static const std::unordered_set<std::string>& usable_vulkan_devices() {
     static const std::unordered_set<std::string> names = [] {
         std::unordered_set<std::string> out;
 #ifdef LIGHTHOUSE_VULKAN
@@ -122,7 +194,8 @@ static const std::unordered_set<std::string>& vulkan12_devices() {
             vkGetPhysicalDeviceProperties(d, &p);
             bool ok = p.apiVersion >= VK_API_VERSION_1_2;
             LOGI("Vulkan device %s: API %u.%u.%u%s", p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion),
-                 VK_API_VERSION_MINOR(p.apiVersion), VK_API_VERSION_PATCH(p.apiVersion), ok ? "" : " (below 1.2, not used)");
+                 VK_API_VERSION_MINOR(p.apiVersion), VK_API_VERSION_PATCH(p.apiVersion),
+                 ok ? "" : " (below 1.2, not used)");
             if (ok) out.insert(p.deviceName);
         }
         vkDestroyInstance(instance, nullptr);
@@ -136,7 +209,7 @@ static bool usable_gpu(ggml_backend_dev_t dev) {
     auto type = ggml_backend_dev_type(dev);
     if (type != GGML_BACKEND_DEVICE_TYPE_GPU && type != GGML_BACKEND_DEVICE_TYPE_IGPU) return false;
     const char* desc = ggml_backend_dev_description(dev);
-    return desc && vulkan12_devices().count(desc) > 0;
+    return desc && usable_vulkan_devices().count(desc) > 0;
 }
 
 static bool has_gpu() {
@@ -204,6 +277,11 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     return g_gpu_failed.load() ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jstring JNICALL
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeCpuFeatures(JNIEnv* env, jobject) {
+    return env->NewStringUTF(g_cpu_features.c_str());
+}
+
 JNIEXPORT jint JNICALL
 Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeModelContextTrain(
         JNIEnv*, jobject, jlong modelHandle) {
@@ -240,12 +318,13 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     return arr;
 }
 // Blocks the calling thread until generation ends. Tokens are delivered as UTF-8 bytes
-// through callback.onToken([B)Z; returning false stops generation.
+// through callback.onToken([B)Z; returning false stops generation. A non-null rawPrompt is used
+// as is (/v1/completions); otherwise roles/contents go through the model's chat template.
 JNIEXPORT void JNICALL
 Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeGenerate(
         JNIEnv* env, jobject,
         jlong modelHandle, jstring requestId,
-        jobjectArray roles, jobjectArray contents,
+        jobjectArray roles, jobjectArray contents, jstring rawPrompt,
         jint contextLength, jint threads,
         jfloat temperature, jfloat topP, jint maxTokens,
         jobject callback) {
@@ -277,8 +356,8 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         env->DeleteLocalRef(c);
     }
 
-    std::string prompt = format_chat(model, roleVec, contentVec);
-    if (prompt.empty()) { fail("Failed to apply chat template"); return; }
+    std::string prompt = rawPrompt != nullptr ? jstring_to_std(env, rawPrompt) : format_chat(model, roleVec, contentVec);
+    if (prompt.empty()) { fail(rawPrompt != nullptr ? "The prompt is empty" : "Failed to apply chat template"); return; }
 
     const llama_vocab* vocab = llama_model_get_vocab(model);
     int n_prompt = -llama_tokenize(vocab, prompt.c_str(), (int32_t)prompt.size(), nullptr, 0, true, true);
@@ -305,28 +384,57 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
 
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = (uint32_t)n_ctx;
-    cparams.n_batch = (uint32_t)n_prompt;
+    // The prompt is read in slices of this size: a long one (a big attached file) then needs far
+    // less memory than one huge batch, and a cancel is noticed between slices.
+    const int32_t n_batch = n_prompt < PROMPT_BATCH ? n_prompt : PROMPT_BATCH;
+    cparams.n_batch = (uint32_t)n_batch;
+    cparams.n_ubatch = (uint32_t)n_batch;
     cparams.n_threads = threads > 0 ? threads : 4;
     cparams.n_threads_batch = cparams.n_threads;
 
-    llama_context* ctx = llama_init_from_model(model, cparams);
-    if (!ctx) { fail("Failed to create llama context"); return; }
-
     std::atomic<bool> cancelled{false};
+    // Lets llama.cpp stop mid-slice too; returns true to abort.
+    cparams.abort_callback = [](void* flag) { return static_cast<std::atomic<bool>*>(flag)->load(); };
+    cparams.abort_callback_data = &cancelled;
+
+    // Registered before the (possibly slow) context setup so an early cancel is not lost.
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        g_cancel_flags[req] = &cancelled;
+        register_cancel_flag(req, &cancelled);
+    }
+    auto unregister = [&] {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_cancel_flags.erase(req);
+    };
+
+    llama_context* ctx = cancelled.load() ? nullptr : llama_init_from_model(model, cparams);
+    if (!ctx) {
+        unregister();
+        fail(cancelled.load() ? "cancelled:The request was cancelled" : "Failed to create llama context");
+        return;
     }
 
     llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    // A mild repeat penalty keeps small models from looping on one phrase.
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(sampler, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.1f, 0.0f, 0.0f));
     llama_sampler_chain_add(sampler, llama_sampler_init_top_p(topP, 1));
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     int n_generated = 0;
     std::string pending;
-    bool ok = llama_decode(ctx, llama_batch_get_one(tokens.data(), n_prompt)) == 0;
-    if (!ok) fail("llama_decode failed on prompt");
+    bool ok = true;
+    for (int32_t i = 0; ok && i < n_prompt && !cancelled.load(); i += n_batch) {
+        int32_t n = n_prompt - i < n_batch ? n_prompt - i : n_batch;
+        int rc = llama_decode(ctx, llama_batch_get_one(tokens.data() + i, n));
+        if (rc != 0 && !cancelled.load()) { fail("llama_decode failed on prompt"); ok = false; }
+    }
+    // Cancelled before any answer: report it, not an empty success.
+    if (ok && cancelled.load()) {
+        fail("cancelled:The request was cancelled");
+        ok = false;
+    }
 
     while (ok && n_generated < maxTokens && n_prompt + n_generated < n_ctx && !cancelled.load()) {
         llama_token token = llama_sampler_sample(sampler, ctx, -1);
@@ -347,7 +455,7 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         }
 
         ++n_generated;
-        if (llama_decode(ctx, llama_batch_get_one(&token, 1)) != 0) {
+        if (llama_decode(ctx, llama_batch_get_one(&token, 1)) != 0 && !cancelled.load()) {
             fail("llama_decode failed during generation");
             ok = false;
         }
@@ -355,11 +463,123 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
 
     llama_sampler_free(sampler);
     llama_free(ctx);
+    unregister();
+    if (ok) env->CallVoidMethod(callback, onDone, (jint)n_prompt, (jint)n_generated);
+}
+
+static void throw_java(JNIEnv* env, const std::string& msg) {
+    LOGE("%s", msg.c_str());
+    env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), msg.c_str());
+}
+
+static std::vector<llama_token> tokenize_text(const llama_vocab* vocab, const std::string& text) {
+    int n = -llama_tokenize(vocab, text.c_str(), (int32_t)text.size(), nullptr, 0, true, true);
+    std::vector<llama_token> tokens(n > 0 ? n : 0);
+    if (n > 0 && llama_tokenize(vocab, text.c_str(), (int32_t)text.size(), tokens.data(), n, true, true) < 0) tokens.clear();
+    return tokens;
+}
+
+static llama_context* embedding_context(llama_model* model, int32_t n_ctx, int32_t threads, enum llama_pooling_type pooling) {
+    llama_context_params cparams = llama_context_default_params();
+    cparams.n_ctx = (uint32_t)n_ctx;
+    cparams.n_batch = (uint32_t)n_ctx;
+    cparams.n_ubatch = (uint32_t)n_ctx; // non-causal (BERT-style) models need the whole input in one ubatch
+    cparams.n_seq_max = 1;
+    cparams.embeddings = true;
+    cparams.pooling_type = pooling;
+    cparams.n_threads = threads > 0 ? threads : 4;
+    cparams.n_threads_batch = cparams.n_threads;
+    return llama_init_from_model(model, cparams);
+}
+
+// One pooled embedding (not normalized) per text. tokenCountOut[0] receives the tokens read.
+// Embedding models (nomic-embed, bge, Qwen3-Embedding) use their own pooling; chat models have none,
+// so they get mean pooling. Errors throw IllegalStateException with "code:message".
+JNIEXPORT jobjectArray JNICALL
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeEmbed(
+        JNIEnv* env, jobject, jlong modelHandle, jstring requestId, jobjectArray texts, jint contextLength, jint threads, jintArray tokenCountOut) {
+    lh_model* handle = as_model(modelHandle);
+    if (!handle) { throw_java(env, "model_not_loaded:No model loaded"); return nullptr; }
+    llama_model* model = handle->model;
+    if (llama_model_has_encoder(model) && llama_model_has_decoder(model)) {
+        throw_java(env, "unsupported_model:Encoder-decoder models cannot make embeddings");
+        return nullptr;
+    }
+    const llama_vocab* vocab = llama_model_get_vocab(model);
+
+    int32_t max_ctx = contextLength;
+    int32_t n_ctx_train = llama_model_n_ctx_train(model);
+    if (n_ctx_train > 0 && n_ctx_train < max_ctx) max_ctx = n_ctx_train;
+
+    std::vector<std::vector<llama_token>> inputs;
+    size_t longest = 1;
+    jsize n_texts = env->GetArrayLength(texts);
+    long total_tokens = 0;
+    for (jsize i = 0; i < n_texts; ++i) {
+        auto t = (jstring)env->GetObjectArrayElement(texts, i);
+        std::string text = jstring_to_std(env, t);
+        env->DeleteLocalRef(t);
+        std::vector<llama_token> tokens = tokenize_text(vocab, text);
+        if (tokens.empty()) { throw_java(env, "invalid_input:Input " + std::to_string(i) + " is empty"); return nullptr; }
+        if ((int32_t)tokens.size() > max_ctx) {
+            throw_java(env, "context_length_exceeded:Input " + std::to_string(i) + " is " + std::to_string(tokens.size()) +
+                " tokens, but this model on this phone accepts at most " + std::to_string(max_ctx) + ".");
+            return nullptr;
+        }
+        longest = tokens.size() > longest ? tokens.size() : longest;
+        total_tokens += (long)tokens.size();
+        inputs.push_back(std::move(tokens));
+    }
+
+    llama_context* ctx = embedding_context(model, (int32_t)longest, threads, LLAMA_POOLING_TYPE_UNSPECIFIED);
+    if (ctx && llama_pooling_type(ctx) == LLAMA_POOLING_TYPE_NONE) {
+        llama_free(ctx);
+        ctx = embedding_context(model, (int32_t)longest, threads, LLAMA_POOLING_TYPE_MEAN);
+    }
+    if (!ctx) { throw_java(env, "engine_error:Failed to create the embedding context"); return nullptr; }
+    if (llama_pooling_type(ctx) == LLAMA_POOLING_TYPE_RANK) {
+        llama_free(ctx);
+        throw_java(env, "unsupported_model:This is a reranking model; it cannot make embeddings");
+        return nullptr;
+    }
+
+    const int32_t n_embd = llama_model_n_embd_out(model);
+    jobjectArray out = env->NewObjectArray((jsize)inputs.size(), env->FindClass("[F"), nullptr);
+    if (!out) { llama_free(ctx); return nullptr; } // OutOfMemoryError is pending
+
+    std::string req = jstring_to_std(env, requestId);
+    std::atomic<bool> cancelled{false};
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        register_cancel_flag(req, &cancelled);
+    }
+    std::string error;
+    for (size_t i = 0; i < inputs.size() && error.empty(); ++i) {
+        if (cancelled.load()) { error = "cancelled:The request was cancelled"; break; }
+        llama_memory_clear(llama_get_memory(ctx), true);
+        if (llama_decode(ctx, llama_batch_get_one(inputs[i].data(), (int32_t)inputs[i].size())) < 0) {
+            error = "engine_error:llama_decode failed on input " + std::to_string(i);
+            break;
+        }
+        const float* embd = llama_get_embeddings_seq(ctx, 0);
+        if (!embd) { error = "engine_error:The model returned no embedding"; break; }
+        jfloatArray row = env->NewFloatArray(n_embd);
+        if (!row) { error = "oom"; break; }
+        env->SetFloatArrayRegion(row, 0, n_embd, embd);
+        env->SetObjectArrayElement(out, (jsize)i, row);
+        env->DeleteLocalRef(row);
+    }
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_cancel_flags.erase(req);
     }
-    if (ok) env->CallVoidMethod(callback, onDone, (jint)n_prompt, (jint)n_generated);
+    llama_free(ctx);
+    if (error == "oom") return nullptr; // OutOfMemoryError is pending
+    if (!error.empty()) { throw_java(env, error); return nullptr; }
+
+    jint count = (jint)total_tokens;
+    if (tokenCountOut && env->GetArrayLength(tokenCountOut) > 0) env->SetIntArrayRegion(tokenCountOut, 0, 1, &count);
+    return out;
 }
 
 JNIEXPORT void JNICALL
@@ -368,7 +588,17 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     std::string req = jstring_to_std(env, requestId);
     std::lock_guard<std::mutex> lock(g_mutex);
     auto it = g_cancel_flags.find(req);
-    if (it != g_cancel_flags.end()) it->second->store(true);
+    if (it != g_cancel_flags.end()) {
+        it->second->store(true);
+        return;
+    }
+    // Not started yet, or already finished (the engine also cancels after a normal end): remember
+    // it for a minute, dropping old entries so finished requests do not pile up.
+    auto now = std::chrono::steady_clock::now();
+    for (auto e = g_early_cancels.begin(); e != g_early_cancels.end();) {
+        e = now - e->second > std::chrono::minutes(1) ? g_early_cancels.erase(e) : std::next(e);
+    }
+    g_early_cancels[req] = now;
 }
 
 JNIEXPORT jlong JNICALL

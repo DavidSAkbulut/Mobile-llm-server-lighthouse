@@ -3,6 +3,7 @@ package io.github.davidsakbulut.lighthouse.server.openai
 import io.github.davidsakbulut.lighthouse.inference.ChatMessage
 import io.github.davidsakbulut.lighthouse.inference.GenerationEvent
 import io.github.davidsakbulut.lighthouse.inference.GenerationRequest
+import io.github.davidsakbulut.lighthouse.inference.TokenUsage
 import io.github.davidsakbulut.lighthouse.model.ModelDescriptor
 import io.github.davidsakbulut.lighthouse.server.ServerDependencies
 import io.github.davidsakbulut.lighthouse.server.ServerJson
@@ -21,6 +22,7 @@ import io.ktor.server.routing.route
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.produce
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Writer
 import java.util.UUID
@@ -41,24 +43,40 @@ fun Route.openAIRoutes(deps: ServerDependencies) {
             val body = call.receive<ChatCompletionRequest>()
             deps.models.getModel(body.model)?.takeIf { it.isServed() }
                 ?: return@post call.respondModelNotFound(body.model)
+            val stops = body.stop.stopSequences() ?: return@post call.respondInvalid(STOP_ERROR, "stop")
 
-            val request = body.toGenerationRequest("chatcmpl-" + UUID.randomUUID().toString().replace("-", "").take(24))
+            val request = body.toGenerationRequest(newId("chatcmpl-"))
+            val events = deps.scheduler.schedule(request).stopAt(stops) { deps.scheduler.cancel(request.requestId) }
             if (body.stream) {
-                call.streamCompletion(deps, body, request)
+                call.streamChat(events, body, request)
             } else {
-                call.completeOnce(deps, body, request)
+                call.completeChat(events, body, request)
             }
         }
 
-        post("completions") { call.respondNotImplemented() }
-        post("embeddings") { call.respondNotImplemented() }
+        post("completions") { call.handleCompletion(deps) }
+        post("embeddings") { call.handleEmbeddings(deps) }
         post("tokenize") { call.respondNotImplemented() }
     }
+}
+
+internal const val STOP_ERROR = "stop must be a string or an array of up to 4 strings"
+
+/** OpenAI's `stop`: a string or up to 4 strings; null when malformed. */
+internal fun kotlinx.serialization.json.JsonElement?.stopSequences(): List<String>? =
+    stringOrStrings()?.takeIf { it.size <= 4 }
+
+internal suspend fun RoutingCall.requireServedModel(deps: ServerDependencies, model: String): Boolean {
+    if (deps.models.getModel(model)?.isServed() == true) return true
+    respondModelNotFound(model)
+    return false
 }
 
 private fun ModelDescriptor.isServed() = loaded && apiEnabled
 
 private fun ModelDescriptor.toModelObject() = ModelObject(id = id)
+
+internal fun newId(prefix: String) = prefix + UUID.randomUUID().toString().replace("-", "").take(24)
 
 private fun ChatCompletionRequest.toGenerationRequest(requestId: String) = GenerationRequest(
     requestId = requestId,
@@ -69,89 +87,118 @@ private fun ChatCompletionRequest.toGenerationRequest(requestId: String) = Gener
     maxTokens = maxCompletionTokens ?: maxTokens ?: 2048,
 )
 
-private fun finishReason(completionTokens: Int, maxTokens: Int) = if (completionTokens >= maxTokens) "length" else "stop"
+internal fun finishReason(usage: Usage?, maxTokens: Int, forced: String? = null) =
+    forced ?: if ((usage?.completionTokens ?: 0) >= maxTokens) "length" else "stop"
 
-private suspend fun RoutingCall.streamCompletion(deps: ServerDependencies, body: ChatCompletionRequest, request: GenerationRequest) {
+internal fun TokenUsage.toUsage() = Usage(promptTokens, completionTokens, totalTokens)
+
+private suspend fun RoutingCall.streamChat(events: Flow<GenerationEvent>, body: ChatCompletionRequest, request: GenerationRequest) {
     val created = System.currentTimeMillis() / 1000
     fun chunk(delta: ChatCompletionChunk.Delta, finish: String? = null, usage: Usage? = null) =
-        ChatCompletionChunk(request.requestId, created = created, model = body.model,
-            choices = listOf(ChatCompletionChunk.ChunkChoice(delta = delta, finishReason = finish)), usage = usage)
+        ServerJson.encodeToString(
+            ChatCompletionChunk.serializer(),
+            ChatCompletionChunk(request.requestId, created = created, model = body.model,
+                choices = listOf(ChatCompletionChunk.ChunkChoice(delta = delta, finishReason = finish)), usage = usage),
+        )
+    streamEvents(
+        events,
+        opening = chunk(ChatCompletionChunk.Delta(role = "assistant", content = "")),
+        token = { chunk(ChatCompletionChunk.Delta(content = it)) },
+        finish = { usage, forced ->
+            chunk(ChatCompletionChunk.Delta(), finishReason(usage, request.maxTokens, forced), usage.takeIf { body.streamOptions?.includeUsage == true })
+        },
+    )
+}
 
-    coroutineScope {
-        val events: ReceiveChannel<GenerationEvent> = produce { deps.scheduler.schedule(request).collect { send(it) } }
+/**
+ * Sends [events] as server-sent events, ending with `data: [DONE]`.
+ *
+ * Errors found before any output (prompt too long, queue full) get a real HTTP status, so clients
+ * report them instead of retrying a 200 stream that only carries an error. Long prompts can take a
+ * while to process, so stop waiting after a moment and start the stream.
+ */
+internal suspend fun RoutingCall.streamEvents(
+    events: Flow<GenerationEvent>,
+    opening: String?,
+    token: (String) -> String,
+    finish: (usage: Usage?, finishReason: String?) -> String,
+) = coroutineScope {
+    val channel: ReceiveChannel<GenerationEvent> = produce { events.collect { send(it) } }
 
-        // Errors found before any output (prompt too long, queue full) get a real HTTP status, so
-        // clients report them instead of retrying a 200 stream that only carries an error. Long
-        // prompts can take a while to process, so stop waiting after a moment and start the stream.
-        var first: GenerationEvent? = null
-        withTimeoutOrNull(FIRST_EVENT_WAIT_MS) {
-            for (event in events) {
-                if (event is GenerationEvent.Started) continue
-                first = event
-                break
-            }
+    var first: GenerationEvent? = null
+    withTimeoutOrNull(FIRST_EVENT_WAIT_MS) {
+        for (event in channel) {
+            if (event is GenerationEvent.Started) continue
+            first = event
+            break
         }
-        (first as? GenerationEvent.Failed)?.let { f ->
-            events.cancel()
-            return@coroutineScope respondFailure(f)
-        }
+    }
+    (first as? GenerationEvent.Failed)?.let { f ->
+        channel.cancel()
+        return@coroutineScope respondFailure(f)
+    }
 
-        response.header(HttpHeaders.CacheControl, "no-cache")
-        response.header("X-Accel-Buffering", "no")
-        respondTextWriter(ContentType.Text.EventStream) {
-            sendEvent(ServerJson.encodeToString(ChatCompletionChunk.serializer(), chunk(ChatCompletionChunk.Delta(role = "assistant", content = ""))))
+    response.header(HttpHeaders.CacheControl, "no-cache")
+    response.header("X-Accel-Buffering", "no")
+    respondTextWriter(ContentType.Text.EventStream) {
+        opening?.let(::sendEvent)
 
-            // If the client disconnects, the next write throws, which cancels the producer and
-            // propagates down through the scheduler to the engine's cancel hook.
-            val handle: (GenerationEvent) -> Unit = { event -> when (event) {
-                is GenerationEvent.Token ->
-                    sendEvent(ServerJson.encodeToString(ChatCompletionChunk.serializer(), chunk(ChatCompletionChunk.Delta(content = event.text))))
-                is GenerationEvent.Completed -> {
-                    val usage = event.usage?.let { Usage(it.promptTokens, it.completionTokens, it.totalTokens) }
-                    val finish = finishReason(usage?.completionTokens ?: 0, request.maxTokens)
-                    val includeUsage = body.streamOptions?.includeUsage == true
-                    sendEvent(ServerJson.encodeToString(ChatCompletionChunk.serializer(),
-                        chunk(ChatCompletionChunk.Delta(), finish, usage.takeIf { includeUsage })))
-                }
+        // If the client disconnects, the next write throws, which cancels the producer and
+        // propagates down through the scheduler to the engine's cancel hook.
+        val handle: (GenerationEvent) -> Unit = { event ->
+            when (event) {
+                is GenerationEvent.Token -> sendEvent(token(event.text))
+                is GenerationEvent.Completed -> sendEvent(finish(event.usage?.toUsage(), event.finishReason))
                 is GenerationEvent.Failed ->
                     sendEvent(ServerJson.encodeToString(ErrorResponse.serializer(), ErrorResponse.of(event.message, "server_error", event.code)))
                 is GenerationEvent.Started, is GenerationEvent.ToolCall -> Unit
-            } }
-            first?.let(handle)
-            for (event in events) handle(event)
-            sendEvent("[DONE]")
+            }
         }
+        first?.let(handle)
+        for (event in channel) handle(event)
+        sendEvent("[DONE]")
     }
 }
 
 private const val FIRST_EVENT_WAIT_MS = 3_000L
 
-private suspend fun RoutingCall.respondFailure(f: GenerationEvent.Failed) {
-    val (status, type) = when (f.code) {
-        "context_length_exceeded" -> HttpStatusCode.BadRequest to "invalid_request_error"
+internal suspend fun RoutingCall.respondFailure(code: String, message: String) {
+    val (status, type) = when (code) {
+        "context_length_exceeded", "invalid_input", "unsupported_model" -> HttpStatusCode.BadRequest to "invalid_request_error"
         "queue_full" -> HttpStatusCode.ServiceUnavailable to "server_error"
         "model_not_loaded" -> HttpStatusCode.NotFound to "invalid_request_error"
         else -> HttpStatusCode.InternalServerError to "server_error"
     }
-    respond(status, ErrorResponse.of(f.message, type, f.code))
+    respond(status, ErrorResponse.of(message, type, code))
 }
 
-private suspend fun RoutingCall.completeOnce(deps: ServerDependencies, body: ChatCompletionRequest, request: GenerationRequest) {
+private suspend fun RoutingCall.respondFailure(f: GenerationEvent.Failed) = respondFailure(f.code, f.message)
+
+/** Text, usage and failure of a whole generation, for non-streaming replies. */
+internal class Collected(val text: String, val usage: Usage?, val failure: GenerationEvent.Failed?, val finishReason: String?)
+
+internal suspend fun Flow<GenerationEvent>.collectAll(): Collected {
     val text = StringBuilder()
     var usage: Usage? = null
     var failure: GenerationEvent.Failed? = null
-
-    deps.scheduler.schedule(request).collect { event ->
+    var finish: String? = null
+    collect { event ->
         when (event) {
             is GenerationEvent.Token -> text.append(event.text)
-            is GenerationEvent.Completed -> usage = event.usage?.let { Usage(it.promptTokens, it.completionTokens, it.totalTokens) }
+            is GenerationEvent.Completed -> {
+                usage = event.usage?.toUsage()
+                finish = event.finishReason
+            }
             is GenerationEvent.Failed -> failure = event
             is GenerationEvent.Started, is GenerationEvent.ToolCall -> Unit
         }
     }
+    return Collected(text.toString(), usage, failure, finish)
+}
 
-    failure?.let { return respondFailure(it) }
-
+private suspend fun RoutingCall.completeChat(events: Flow<GenerationEvent>, body: ChatCompletionRequest, request: GenerationRequest) {
+    val result = events.collectAll()
+    result.failure?.let { return respondFailure(it) }
     respond(
         ChatCompletionResponse(
             id = request.requestId,
@@ -159,11 +206,11 @@ private suspend fun RoutingCall.completeOnce(deps: ServerDependencies, body: Cha
             model = body.model,
             choices = listOf(
                 ChatCompletionResponse.Choice(
-                    message = AssistantMessage(content = text.toString()),
-                    finishReason = finishReason(usage?.completionTokens ?: 0, request.maxTokens),
+                    message = AssistantMessage(content = result.text),
+                    finishReason = finishReason(result.usage, request.maxTokens, result.finishReason),
                 )
             ),
-            usage = usage,
+            usage = result.usage,
         )
     )
 }
@@ -175,8 +222,11 @@ private fun Writer.sendEvent(data: String) {
     flush()
 }
 
-private suspend fun RoutingCall.respondModelNotFound(model: String) =
+internal suspend fun RoutingCall.respondModelNotFound(model: String) =
     respond(HttpStatusCode.NotFound, ErrorResponse.of("The model '$model' does not exist or is not loaded", "invalid_request_error", "model_not_found"))
+
+internal suspend fun RoutingCall.respondInvalid(message: String, param: String) =
+    respond(HttpStatusCode.BadRequest, ErrorResponse.of(message, "invalid_request_error", "invalid_$param"))
 
 private suspend fun RoutingCall.respondNotImplemented() =
     respond(HttpStatusCode.NotImplemented, ErrorResponse.of("This endpoint is not implemented yet", "invalid_request_error", "not_implemented"))

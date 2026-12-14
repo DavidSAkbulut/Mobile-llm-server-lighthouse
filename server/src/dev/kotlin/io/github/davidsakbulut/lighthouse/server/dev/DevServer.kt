@@ -1,5 +1,7 @@
 package io.github.davidsakbulut.lighthouse.server.dev
 
+import io.github.davidsakbulut.lighthouse.inference.EmbeddingRequest
+import io.github.davidsakbulut.lighthouse.inference.EmbeddingResult
 import io.github.davidsakbulut.lighthouse.inference.EngineResult
 import io.github.davidsakbulut.lighthouse.inference.EngineStatus
 import io.github.davidsakbulut.lighthouse.inference.GenerationEvent
@@ -8,6 +10,7 @@ import io.github.davidsakbulut.lighthouse.inference.InferenceEngine
 import io.github.davidsakbulut.lighthouse.inference.ModelLoadConfig
 import io.github.davidsakbulut.lighthouse.inference.ModelLoadResult
 import io.github.davidsakbulut.lighthouse.inference.TokenUsage
+import io.github.davidsakbulut.lighthouse.inference.l2Normalize
 import io.github.davidsakbulut.lighthouse.model.ModelDescriptor
 import io.github.davidsakbulut.lighthouse.model.ModelFormat
 import io.github.davidsakbulut.lighthouse.model.ModelRepository
@@ -15,7 +18,9 @@ import io.github.davidsakbulut.lighthouse.scheduler.DefaultInferenceScheduler
 import io.github.davidsakbulut.lighthouse.server.LighthouseServer
 import io.github.davidsakbulut.lighthouse.server.ServerConfig
 import io.github.davidsakbulut.lighthouse.server.ServerDependencies
-import io.github.davidsakbulut.lighthouse.server.search.BraveSearch
+import io.github.davidsakbulut.lighthouse.server.search.DuckDuckGoSearch
+import io.github.davidsakbulut.lighthouse.server.search.FallbackSearch
+import io.github.davidsakbulut.lighthouse.server.search.WikipediaSearch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -33,9 +38,18 @@ private class DemoEngine : InferenceEngine {
     override suspend fun release() = Unit
     override suspend fun getStatus() = EngineStatus(engineId, isReady = true, loadedModelId = DEMO_MODEL, memoryUsageBytes = 0)
 
+    /** Not a real embedding: 16 values from the text's hash, so clients can be wired up and tested. */
+    override suspend fun embed(request: EmbeddingRequest) = EmbeddingResult.Success(
+        vectors = request.inputs.map { text ->
+            val rnd = java.util.Random(text.hashCode().toLong())
+            l2Normalize(FloatArray(16) { rnd.nextFloat() - 0.5f })
+        },
+        promptTokens = request.inputs.sumOf { it.length / 4 + 1 },
+    )
+
     override fun generate(request: GenerationRequest): Flow<GenerationEvent> = flow {
         emit(GenerationEvent.Started(request.requestId))
-        val question = request.messages.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val question = request.prompt ?: request.messages.lastOrNull { it.role == "user" }?.content.orEmpty()
         val reply = """
             |**Demo engine** — the Ktor server and WebGUI are wired up end to end.
             |
@@ -53,7 +67,7 @@ private class DemoEngine : InferenceEngine {
             delay(25)
             emit(GenerationEvent.Token(it))
         }
-        val prompt = request.messages.sumOf { it.content.length } / 4
+        val prompt = (request.prompt?.length ?: request.messages.sumOf { it.content.length }) / 4
         emit(GenerationEvent.Completed(TokenUsage(prompt, count, prompt + count)))
     }
 }
@@ -85,10 +99,10 @@ fun main() {
         scheduler = DefaultInferenceScheduler(resolveEngine = { id -> engine.takeIf { id == DEMO_MODEL } }),
         models = models,
         engineStatus = { listOf(engine.getStatus()) },
-        // LIGHTHOUSE_BRAVE_KEY turns on web search; LIGHTHOUSE_BRAVE_ENDPOINT points it at a mock.
-        webSearch = BraveSearch(
-            apiKey = { System.getenv("LIGHTHOUSE_BRAVE_KEY") },
-            endpoint = System.getenv("LIGHTHOUSE_BRAVE_ENDPOINT") ?: "https://api.search.brave.com/res/v1/web/search",
+        // LIGHTHOUSE_SEARCH_ENDPOINT points web search at a mock instead of DuckDuckGo.
+        webSearch = FallbackSearch(
+            DuckDuckGoSearch(endpoint = System.getenv("LIGHTHOUSE_SEARCH_ENDPOINT") ?: "https://html.duckduckgo.com/html/"),
+            WikipediaSearch(),
         ),
     )
     // A different mDNS name than the phone: the same name would answer lighthouse.local with this

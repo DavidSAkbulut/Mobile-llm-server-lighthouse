@@ -36,7 +36,7 @@ data class AdminStatus(
     val queueSize: Int,
     val activeRequests: List<String>,
     val engines: List<EngineStatusDto>,
-    /** True when the phone has a web search key, so the WebGUI can offer "Web". */
+    /** True when web search is on in the app, so the WebGUI can offer "Web". */
     val webSearch: Boolean = false,
 )
 
@@ -57,21 +57,21 @@ fun Route.adminRoutes(deps: ServerDependencies, addresses: () -> ServerAddresses
                     engines = deps.engineStatus().map {
                         EngineStatusDto(it.engineId, it.isReady, it.loadedModelId, it.memoryUsageBytes, it.accelerator)
                     },
-                    webSearch = deps.webSearch?.isConfigured() == true,
+                    webSearch = deps.webSearch?.isEnabled() == true,
                 )
             )
         }
 
-        // The key stays on the phone: the browser asks the phone, the phone asks the search API.
+        // The browser asks the phone and the phone searches: browsers cannot call search sites (CORS).
         get("search") {
             val query = call.request.queryParameters["q"]?.trim().orEmpty().take(400)
             val count = call.request.queryParameters["count"]?.toIntOrNull()?.coerceIn(1, 10) ?: 5
             val search = deps.webSearch
             when {
                 query.isEmpty() -> call.respond(HttpStatusCode.BadRequest, ErrorResponse.of("Missing search query (q)", "invalid_request_error"))
-                search == null || !search.isConfigured() -> call.respond(
+                search == null || !search.isEnabled() -> call.respond(
                     HttpStatusCode.ServiceUnavailable,
-                    ErrorResponse.of("Web search is off. Add a Brave Search API key in the app (Server tab).", "search_not_configured"),
+                    ErrorResponse.of("Web search is off. Turn it on in the app (Server tab).", "search_not_configured"),
                 )
                 else -> try {
                     call.respond(SearchResponse(query, search.search(query, count)))

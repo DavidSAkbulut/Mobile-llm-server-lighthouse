@@ -8,9 +8,12 @@ import io.github.davidsakbulut.lighthouse.scheduler.DefaultInferenceScheduler
 import io.github.davidsakbulut.lighthouse.server.LighthouseServer
 import io.github.davidsakbulut.lighthouse.server.ServerConfig
 import io.github.davidsakbulut.lighthouse.server.ServerDependencies
-import io.github.davidsakbulut.lighthouse.server.search.BraveSearch
+import io.github.davidsakbulut.lighthouse.server.search.DuckDuckGoSearch
+import io.github.davidsakbulut.lighthouse.server.search.FallbackSearch
+import io.github.davidsakbulut.lighthouse.server.search.WikipediaSearch
 import io.github.davidsakbulut.lighthouse.service.ApiKeyStore
-import io.github.davidsakbulut.lighthouse.service.SearchKeyStore
+import io.github.davidsakbulut.lighthouse.service.PortSettings
+import io.github.davidsakbulut.lighthouse.service.WebSearchSettings
 import io.github.davidsakbulut.lighthouse.service.ServerController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,23 +40,39 @@ class AppContainer(context: Context) {
 
     val apiKeys = ApiKeyStore(context.applicationContext)
 
-    val searchKeys = SearchKeyStore(context.applicationContext)
+    val webSearch = WebSearchSettings(context.applicationContext)
 
-    val server = LighthouseServer(
-        ServerConfig(port = PORT, mdnsName = mdnsName(), apiKey = apiKeys::current),
-        ServerDependencies(
-            scheduler = scheduler,
-            models = models,
-            engineStatus = { listOf(engine.getStatus()) },
-            modelControl = models,
-            webSearch = BraveSearch(searchKeys::current),
-        ),
+    val ports = PortSettings(context.applicationContext)
+
+    private val serverDeps = ServerDependencies(
+        scheduler = scheduler,
+        models = models,
+        engineStatus = { listOf(engine.getStatus()) },
+        modelControl = models,
+        webSearch = FallbackSearch(DuckDuckGoSearch(enabled = webSearch::current), WikipediaSearch()),
     )
 
-    val controller = ServerController(PORT)
+    /** Rebuilt by [serverForCurrentPort] when the port changes; the service starts and stops it. */
+    @Volatile
+    var server: LighthouseServer = buildServer(ports.current())
+        private set
+
+    val controller = ServerController(ports.current())
+
+    /** The server for the port chosen now. Call only while the server is stopped. */
+    fun serverForCurrentPort(): LighthouseServer {
+        val port = ports.current()
+        if (server.port != port) server = buildServer(port)
+        controller.update { it.copy(port = port) }
+        return server
+    }
+
+    private fun buildServer(port: Int) = LighthouseServer(
+        ServerConfig(port = port, mdnsName = mdnsName(), apiKey = apiKeys::current),
+        serverDeps,
+    )
 
     companion object {
-        const val PORT = 8080
 
         /**
          * An emulator's mDNS answers reach the host computer with an address only the emulator can

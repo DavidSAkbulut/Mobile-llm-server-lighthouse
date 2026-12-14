@@ -5,6 +5,8 @@ import type { SearchResult } from '../api/client';
 export interface Attachment {
   name: string;
   text: string;
+  /** Set when the file was too big for the model and only the parts matching the question were sent. */
+  excerpt?: { shown: number; total: number };
 }
 
 export interface Message {

@@ -1,10 +1,11 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, FileText, Globe, Menu, Paperclip, Square, X } from 'lucide-react';
 import clsx from 'clsx';
 import Markdown from '../components/Markdown';
-import { fetchModels, fetchStatus, searchWeb, streamChatCompletion } from '../api/client';
+import { fetchAdminModels, fetchModels, fetchStatus, searchWeb, streamChatCompletion } from '../api/client';
 import type { Attachment, Chat, Message } from '../store/chats';
 import { messageForModel, readTextFile } from '../lib/attachments';
+import { fileBudget, fitFiles } from '../lib/excerpts';
 
 const MODEL_STORAGE = 'lighthouse.model';
 const WEB_STORAGE = 'lighthouse.web';
@@ -20,6 +21,19 @@ function hostOf(url: string): string {
   } catch {
     return '';
   }
+}
+
+/**
+ * From "The request is N tokens, but this model on this phone accepts at most M", the file
+ * characters that should fit (leaving room for the answer), or null for any other error.
+ */
+function shrunkBudget(error: string, turns: { content: string }[], fileChars: number): number | null {
+  const match = /request is (\d+) tokens.*at most (\d+)/.exec(error);
+  if (!match || fileChars === 0) return null;
+  const [asked, limit] = [Number(match[1]), Number(match[2])];
+  const charsPerToken = turns.reduce((n, t) => n + t.content.length, 0) / asked;
+  const budget = Math.floor(fileChars - (asked - (limit - 1024)) * charsPerToken * 1.15);
+  return budget >= 500 ? budget : null;
 }
 
 interface Props {
@@ -42,6 +56,8 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
   const useWeb = webOn && webAvailable;
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  // Set at once on send, before any await, so a double tap cannot send the same message twice.
+  const sendingRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messages = chat?.messages ?? [];
@@ -105,11 +121,18 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
 
   async function send(text: string) {
     const content = text.trim();
-    if ((!content && files.length === 0) || streaming || !model) return;
+    if ((!content && files.length === 0) || streaming || sendingRef.current || !model) return;
+    sendingRef.current = true;
     setInput('');
-    const attached = files;
+    const picked = files;
     setFiles([]);
     setFileError(null);
+    // Big files are cut to the parts matching the question so they fit the model's context.
+    const contextLength = await fetchAdminModels()
+      .then((ms) => ms.find((m) => m.id === model)?.contextLength)
+      .catch(() => undefined);
+    const priorChars = messages.reduce((s, m) => s + messageForModel(m).length, 0) + content.length;
+    let attached = fitFiles(picked, content, fileBudget(contextLength ?? 4096, priorChars));
 
     const history: Message[] = [...messages, { role: 'user', content, ...(attached.length ? { files: attached } : {}) }];
     const chatId = updateMessages(chat?.id ?? null, () => [...history, { role: 'assistant', content: '' }]);
@@ -125,8 +148,12 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
         try {
           const query = content.slice(0, 400);
           const web = { query, results: await searchWeb(query) };
-          history[history.length - 1] = { ...history[history.length - 1], web };
-          updateMessages(chatId, (ms) => ms.map((m, i) => (i === ms.length - 2 ? { ...m, web } : m)));
+          // The results take room too: fit the files again with them counted.
+          const webChars = messageForModel({ role: 'user', content: '', web }, true).length;
+          attached = fitFiles(picked, content, fileBudget(contextLength ?? 4096, priorChars + webChars));
+          const withWeb = { ...history[history.length - 1], web, ...(attached.length ? { files: attached } : {}) };
+          history[history.length - 1] = withWeb;
+          updateMessages(chatId, (ms) => ms.map((m, i) => (i === ms.length - 2 ? withWeb : m)));
         } catch (e) {
           throw new Error(`Web search failed: ${(e as Error).message}`);
         } finally {
@@ -134,10 +161,24 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
         }
         if (controller.signal.aborted) return;
       }
-      const usable = history.filter((m) => !m.error);
-      const turns = usable.map((m, i) => ({ role: m.role, content: messageForModel(m, i === usable.length - 1) }));
-      for await (const delta of streamChatCompletion({ model, messages: turns, signal: controller.signal })) {
-        setLast((m) => ({ ...m, content: m.content + delta }));
+      for (let attempt = 0; ; attempt++) {
+        const usable = history.filter((m) => !m.error);
+        const turns = usable.map((m, i) => ({ role: m.role, content: messageForModel(m, i === usable.length - 1) }));
+        try {
+          for await (const delta of streamChatCompletion({ model, messages: turns, signal: controller.signal })) {
+            setLast((m) => ({ ...m, content: m.content + delta }));
+          }
+          break;
+        } catch (e) {
+          // The server counts real tokens; when the files still do not fit, cut them by its count and retry.
+          const fileChars = attached.reduce((n, f) => n + f.text.length, 0);
+          const budget = shrunkBudget((e as Error).message, turns, fileChars);
+          if (budget === null || attempt >= 2 || controller.signal.aborted) throw e;
+          attached = fitFiles(picked, content, budget);
+          const last = { ...history[history.length - 1], files: attached };
+          history[history.length - 1] = last;
+          updateMessages(chatId, (ms) => ms.map((m, i) => (i === ms.length - 2 ? last : m)));
+        }
       }
     } catch (e) {
       if (!controller.signal.aborted) {
@@ -145,6 +186,7 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
       }
     } finally {
       setStreaming(false);
+      sendingRef.current = false;
       abortRef.current = null;
     }
   }
@@ -202,6 +244,11 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
                     {m.files?.map((f, j) => (
                       <div key={j} className="flex items-center gap-1.5 text-sm text-lh-muted">
                         <FileText size={14} /> {f.name}
+                        {f.excerpt && (
+                          <span title="Too long for the model: only the parts matching the question were sent.">
+                            · {f.excerpt.shown}/{f.excerpt.total} parts
+                          </span>
+                        )}
                       </div>
                     ))}
                     {m.content}
@@ -315,7 +362,7 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
                 ? useWeb
                   ? 'Web search is on: the phone searches the internet and the model answers from the results.'
                   : 'Search the web before answering'
-                : 'Web search is off. Add a Brave Search API key in the app (Server tab).'
+                : 'Web search is off. Turn it on in the app (Server tab).'
             }
           >
             <Globe size={18} />

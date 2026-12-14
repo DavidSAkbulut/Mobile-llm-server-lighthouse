@@ -1,6 +1,8 @@
 package io.github.davidsakbulut.lighthouse.inference.engines.llamacpp
 
 import io.github.davidsakbulut.lighthouse.inference.Accelerator
+import io.github.davidsakbulut.lighthouse.inference.EmbeddingRequest
+import io.github.davidsakbulut.lighthouse.inference.EmbeddingResult
 import io.github.davidsakbulut.lighthouse.inference.EngineResult
 import io.github.davidsakbulut.lighthouse.inference.EngineStatus
 import io.github.davidsakbulut.lighthouse.inference.GenerationEvent
@@ -9,7 +11,11 @@ import io.github.davidsakbulut.lighthouse.inference.InferenceEngine
 import io.github.davidsakbulut.lighthouse.inference.ModelLoadConfig
 import io.github.davidsakbulut.lighthouse.inference.ModelLoadResult
 import io.github.davidsakbulut.lighthouse.inference.TokenUsage
+import io.github.davidsakbulut.lighthouse.inference.l2Normalize
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
@@ -64,7 +70,7 @@ class LlamaCppEngine : InferenceEngine {
             loadedAccelerator = when {
                 gpuLayers > 0 -> "GPU (${gpus.firstOrNull()?.name ?: "Vulkan"}, $gpuLayers layers)"
                 config.gpuLayers != 0 && LlamaCppJni.nativeGpuFailed() -> "CPU (the GPU could not start on this device)"
-                else -> "CPU"
+                else -> cpuLabel(LlamaCppJni.nativeCpuFeatures())
             }
             loadedConfig = config
             contextTokens = config.contextLength
@@ -102,6 +108,7 @@ class LlamaCppEngine : InferenceEngine {
                     requestId = request.requestId,
                     roles = messages.map { it.first }.toTypedArray(),
                     contents = messages.map { it.second }.toTypedArray(),
+                    rawPrompt = request.prompt,
                     contextLength = contextTokens,
                     threads = config.threads,
                     temperature = request.temperature,
@@ -121,7 +128,7 @@ class LlamaCppEngine : InferenceEngine {
                         }
 
                         override fun onError(message: String) {
-                            val code = message.substringBefore(':', "").takeIf { it == CONTEXT_LENGTH_EXCEEDED }
+                            val code = message.substringBefore(':', "").takeIf { it == CONTEXT_LENGTH_EXCEEDED || it == "cancelled" }
                             trySendBlocking(GenerationEvent.Failed(code ?: "engine_error", if (code != null) message.substringAfter(':') else message))
                             close()
                         }
@@ -134,6 +141,44 @@ class LlamaCppEngine : InferenceEngine {
         close()
         awaitClose { LlamaCppJni.nativeCancel(request.requestId) }
     }.flowOn(Dispatchers.IO)
+
+    override suspend fun embed(request: EmbeddingRequest): EmbeddingResult = coroutineScope {
+        // nativeEmbed blocks; when the caller goes away (client disconnected), stop it between inputs
+        // so it does not hold the model and the scheduler's only slot for minutes.
+        val cancelHook = launch {
+            try {
+                awaitCancellation()
+            } finally {
+                LlamaCppJni.nativeCancel(request.requestId)
+            }
+        }
+        try {
+            embedBlocking(request)
+        } finally {
+            cancelHook.cancel()
+        }
+    }
+
+    private suspend fun embedBlocking(request: EmbeddingRequest): EmbeddingResult = withContext(Dispatchers.IO) {
+        modelLock.read {
+            val handle = modelHandle
+            val config = loadedConfig
+            if (handle == 0L || config == null || config.modelId != request.modelId) {
+                return@read EmbeddingResult.Error("model_not_loaded", "Model ${request.modelId} is not loaded")
+            }
+            val tokens = IntArray(1)
+            activeRequests += request.requestId
+            try {
+                val vectors = LlamaCppJni.nativeEmbed(handle, request.requestId, request.inputs.toTypedArray(), contextTokens, config.threads, tokens)
+                EmbeddingResult.Success(vectors.map(::l2Normalize), tokens[0])
+            } catch (e: IllegalStateException) {
+                val message = e.message.orEmpty()
+                EmbeddingResult.Error(message.substringBefore(':', "engine_error"), message.substringAfter(':'))
+            } finally {
+                activeRequests -= request.requestId
+            }
+        }
+    }
 
     override suspend fun cancel(requestId: String) {
         if (modelHandle != 0L) LlamaCppJni.nativeCancel(requestId)
@@ -182,4 +227,11 @@ class LlamaCppEngine : InferenceEngine {
         /** Same code as OpenAI, so clients show it instead of retrying. */
         const val CONTEXT_LENGTH_EXCEEDED = "context_length_exceeded"
     }
+}
+
+/** "CPU (dotprod, i8mm)" from the ggml feature names, so the app shows which fast paths run. */
+internal fun cpuLabel(features: String): String {
+    val names = mapOf("DOTPROD" to "dotprod", "MATMUL_INT8" to "i8mm", "FP16_VA" to "fp16", "SVE" to "SVE", "SVE2" to "SVE2", "SME" to "SME")
+    val shown = features.split(' ').mapNotNull { names[it] }
+    return if (shown.isEmpty()) "CPU" else "CPU (${shown.joinToString(", ")})"
 }
