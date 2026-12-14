@@ -21,9 +21,6 @@ android {
                 arguments("-DANDROID_STL=c++_shared")
             }
         }
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
-        }
     }
 
     externalNativeBuild {
@@ -34,7 +31,13 @@ android {
     }
 
     buildTypes {
+        // ABIs are set per build type (not in defaultConfig, where AGP would merge them in):
+        // debug also builds x86_64 for the emulator; release ships only what phones run.
+        debug {
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
         release {
+            ndk { abiFilters += listOf("arm64-v8a") }
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
