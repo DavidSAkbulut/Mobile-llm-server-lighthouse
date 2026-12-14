@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Menu } from 'lucide-react';
 import clsx from 'clsx';
-import { fetchAdminModels, fetchStatus, type AdminStatus, type ModelDescriptor } from '../api/client';
+import { fetchAdminModels, fetchStatus, loadModel, unloadModel, type AdminStatus, type ModelDescriptor } from '../api/client';
 import { copyText } from '../lib/clipboard';
 
 function formatBytes(bytes?: number): string {
@@ -44,6 +44,8 @@ export default function ServerPage({ onOpenSidebar }: { onOpenSidebar: () => voi
   const [models, setModels] = useState<ModelDescriptor[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const origin = status?.urls[0] ?? window.location.origin;
   const baseUrl = `${origin}/v1`;
 
@@ -51,6 +53,20 @@ export default function ServerPage({ onOpenSidebar }: { onOpenSidebar: () => voi
     await copyText(text);
     setCopied(text);
     setTimeout(() => setCopied(null), 1500);
+  }
+
+  async function toggle(m: ModelDescriptor) {
+    setBusy(m.id);
+    setActionError(null);
+    try {
+      await (m.loaded ? unloadModel(m.id) : loadModel(m.id));
+      setModels(await fetchAdminModels());
+      setStatus(await fetchStatus());
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
   }
 
   useEffect(() => {
@@ -142,6 +158,7 @@ export default function ServerPage({ onOpenSidebar }: { onOpenSidebar: () => voi
 
           <section>
             <h2 className="font-semibold mb-3">Models</h2>
+            {actionError && <p className="mb-3 text-sm text-red-400">{actionError}</p>}
             <div className="rounded-xl border border-lh-border overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-lh-card text-lh-muted text-left">
@@ -151,6 +168,7 @@ export default function ServerPage({ onOpenSidebar }: { onOpenSidebar: () => voi
                     <th className="px-4 py-2 font-medium">Size</th>
                     <th className="px-4 py-2 font-medium">Engine</th>
                     <th className="px-4 py-2 font-medium">Status</th>
+                    <th className="px-4 py-2 font-medium" />
                   </tr>
                 </thead>
                 <tbody>
@@ -174,11 +192,25 @@ export default function ServerPage({ onOpenSidebar }: { onOpenSidebar: () => voi
                         </span>
                         {m.apiEnabled && <span className="ml-1.5 text-xs text-lh-muted">API</span>}
                       </td>
+                      <td className="px-4 py-2.5 text-right">
+                        {m.downloaded && (
+                          <button
+                            onClick={() => toggle(m)}
+                            disabled={busy !== null}
+                            className={clsx(
+                              'px-3 py-1.5 text-xs rounded-lg disabled:opacity-50',
+                              m.loaded ? 'bg-lh-elevated hover:bg-lh-border' : 'bg-lh-accent text-black font-medium hover:opacity-90',
+                            )}
+                          >
+                            {busy === m.id ? (m.loaded ? 'Unloading…' : 'Loading…') : m.loaded ? 'Unload' : 'Load'}
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                   {models.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="px-4 py-6 text-center text-lh-muted">
+                      <td colSpan={6} className="px-4 py-6 text-center text-lh-muted">
                         No models yet — download one from the Android app.
                       </td>
                     </tr>

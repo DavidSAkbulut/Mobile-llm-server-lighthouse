@@ -1,10 +1,16 @@
 package com.januam.localllm.server.admin
 
+import com.januam.localllm.model.ModelControl
+import com.januam.localllm.model.ModelNotFoundException
 import com.januam.localllm.server.ServerAddresses
 import com.januam.localllm.server.ServerDependencies
+import com.januam.localllm.server.openai.ErrorResponse
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import kotlinx.serialization.Serializable
 
@@ -50,5 +56,27 @@ fun Route.adminRoutes(deps: ServerDependencies, addresses: () -> ServerAddresses
         get("models") {
             call.respond(deps.models.listModels())
         }
+
+        post("models/{id}/load") { modelAction(deps) { control, id -> control.load(id) } }
+        post("models/{id}/unload") { modelAction(deps) { control, id -> control.unload(id) } }
     }
+}
+
+@Serializable
+data class ModelActionResult(val id: String, val ok: Boolean = true)
+
+private suspend fun RoutingContext.modelAction(
+    deps: ServerDependencies,
+    action: suspend (ModelControl, String) -> Result<Unit>,
+) {
+    val id = call.parameters["id"].orEmpty()
+    val control = deps.modelControl
+        ?: return call.respond(HttpStatusCode.NotImplemented, ErrorResponse.of("Model control is not available on this server", "not_supported"))
+    action(control, id).fold(
+        onSuccess = { call.respond(ModelActionResult(id)) },
+        onFailure = { e ->
+            val status = if (e is ModelNotFoundException) HttpStatusCode.NotFound else HttpStatusCode.Conflict
+            call.respond(status, ErrorResponse.of(e.message ?: "Failed", "model_error"))
+        },
+    )
 }

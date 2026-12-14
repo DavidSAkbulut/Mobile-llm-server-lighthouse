@@ -24,7 +24,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +54,8 @@ fun ServerScreen(
     onStop: () -> Unit,
     onOpen: (url: String) -> Unit,
     onShare: (url: String) -> Unit,
+    onManageModels: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf<String?>(null) }
@@ -69,11 +70,10 @@ fun ServerScreen(
         copied = it
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    run {
         Column(
-            Modifier
+            modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -103,7 +103,10 @@ fun ServerScreen(
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 if (state.loadedModel == null) {
-                    Muted("Chat answers need a loaded GGUF model. The model manager comes next.")
+                    Muted("Chat and the API answer once a model is loaded.")
+                }
+                OutlinedButton(onClick = onManageModels, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (state.installedModels == 0) "Download a model" else "Manage models")
                 }
             }
 
@@ -247,7 +250,7 @@ private fun ServerScreenPreview() {
                 ipUrls = listOf("http://192.168.1.23:8080"),
                 installedModels = 2,
             ),
-            onStart = {}, onStop = {}, onOpen = {}, onShare = {},
+            onStart = {}, onStop = {}, onOpen = {}, onShare = {}, onManageModels = {},
         )
     }
 }

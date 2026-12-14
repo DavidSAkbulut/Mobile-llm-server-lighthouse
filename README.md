@@ -47,7 +47,7 @@ A single Android APK that turns your phone or tablet into a self-hosted AI platf
 ## Project Structure
 
 ```
-android-local-llm-server/
+Mobile-llm-server-lighthouse/
 ├── android-app/            # Android application (Kotlin + Compose)
 │   ├── app/                # Entry point
 │   ├── feature-chat/       # Native chat UI

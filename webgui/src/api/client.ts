@@ -90,6 +90,15 @@ export const fetchModels = () => getJson<{ data: { id: string }[] }>('/v1/models
 export const fetchStatus = () => getJson<AdminStatus>('/admin/v1/status');
 export const fetchAdminModels = () => getJson<ModelDescriptor[]>('/admin/v1/models');
 
+async function postAction(path: string): Promise<void> {
+  const res = await fetch(getBaseUrl() + path, { method: 'POST', headers: headers() });
+  if (!res.ok) throw await toError(res);
+}
+
+/** Loads a model on the phone (replacing the loaded one). Takes seconds for large models. */
+export const loadModel = (id: string) => postAction(`/admin/v1/models/${encodeURIComponent(id)}/load`);
+export const unloadModel = (id: string) => postAction(`/admin/v1/models/${encodeURIComponent(id)}/unload`);
+
 /** Yields content deltas from an OpenAI-style SSE stream. */
 export async function* streamChatCompletion(params: {
   model: string;

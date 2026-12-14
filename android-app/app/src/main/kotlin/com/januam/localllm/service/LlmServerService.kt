@@ -72,6 +72,7 @@ class LlmServerService : Service() {
                 return@launch
             }
             watchNetwork()
+            launch { container.models.restoreLastLoaded() }
             while (isActive) {
                 publishState()
                 delay(3_000)

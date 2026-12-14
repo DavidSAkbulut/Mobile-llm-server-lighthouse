@@ -1,6 +1,7 @@
 package com.januam.localllm.server
 
 import com.januam.localllm.inference.EngineStatus
+import com.januam.localllm.model.ModelControl
 import com.januam.localllm.model.ModelRepository
 import com.januam.localllm.network.LanAddresses
 import com.januam.localllm.network.MdnsAdvertiser
@@ -55,6 +56,8 @@ class ServerDependencies(
     val scheduler: InferenceScheduler,
     val models: ModelRepository,
     val engineStatus: suspend () -> List<EngineStatus>,
+    /** Load/unload from the WebGUI; null where the platform cannot (the desktop dev server). */
+    val modelControl: ModelControl? = null,
     val startedAtMillis: Long = System.currentTimeMillis(),
 )
 

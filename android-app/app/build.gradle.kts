@@ -71,9 +71,11 @@ dependencies {
     implementation(project(":server"))
     implementation(project(":android-app:core-design"))
     implementation(project(":android-app:feature-server"))
+    implementation(project(":android-app:feature-models"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.okhttp)
 }

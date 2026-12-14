@@ -14,11 +14,12 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "android-local-llm-server"
+rootProject.name = "Mobile-llm-server-lighthouse"
 
-// Android app modules (feature-chat, -models, -admin, -settings come later)
+// Android app modules (feature-chat, -admin, -settings come later)
 include(":android-app:app")
 include(":android-app:feature-server")
+include(":android-app:feature-models")
 include(":android-app:core-design")
 
 // Core modules (platform-agnostic JVM)

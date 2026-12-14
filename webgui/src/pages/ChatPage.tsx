@@ -36,14 +36,24 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
     el.style.height = `${Math.min(el.scrollHeight, 192)}px`;
   }, [input]);
 
+  // Poll so a model loaded on the phone (or on the Server page) shows up without a reload.
   useEffect(() => {
-    fetchModels()
-      .then((ids) => {
-        setModels(ids);
-        setModelsError(ids.length ? null : 'No model is loaded on the server.');
-        setModel((current) => (ids.includes(current) ? current : ids[0] ?? ''));
-      })
-      .catch((e: Error) => setModelsError(e.message));
+    let alive = true;
+    const refresh = () =>
+      fetchModels()
+        .then((ids) => {
+          if (!alive) return;
+          setModels(ids);
+          setModelsError(ids.length ? null : 'No model is loaded — load one in the app or on the Server page.');
+          setModel((current) => (ids.includes(current) ? current : ids[0] ?? ''));
+        })
+        .catch((e: Error) => alive && setModelsError(e.message));
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {

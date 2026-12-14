@@ -12,8 +12,25 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.januam.localllm.design.LighthouseColors
 import com.januam.localllm.design.LighthouseTheme
+import com.januam.localllm.feature.models.ModelsScreen
 import com.januam.localllm.feature.server.ServerScreen
 import com.januam.localllm.service.LlmServerService
 
@@ -22,6 +39,11 @@ class MainActivity : ComponentActivity() {
     // The server runs either way; the permission only makes its notification visible.
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private val pickModelFile =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) appContainer.models.importFrom(uri)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,30 +60,74 @@ class MainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) LlmServerService.start(this)
 
-        val controller = appContainer.controller
+        val container = appContainer
         setContent {
-            val state by controller.state.collectAsStateWithLifecycle()
+            val server by container.controller.state.collectAsStateWithLifecycle()
+            val models by container.models.state.collectAsStateWithLifecycle()
+            var tab by rememberSaveable { mutableIntStateOf(TAB_SERVER) }
+
             LighthouseTheme {
-                ServerScreen(
-                    state = state,
-                    onStart = { LlmServerService.start(this) },
-                    onStop = { LlmServerService.stop(this) },
-                    onOpen = { url ->
-                        try {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        } catch (_: ActivityNotFoundException) {
+                Scaffold(
+                    containerColor = LighthouseColors.Background,
+                    bottomBar = {
+                        NavigationBar(containerColor = LighthouseColors.Surface) {
+                            val colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = LighthouseColors.Accent,
+                                selectedTextColor = LighthouseColors.Accent,
+                                indicatorColor = LighthouseColors.Accent.copy(alpha = 0.15f),
+                                unselectedIconColor = LighthouseColors.Muted,
+                                unselectedTextColor = LighthouseColors.Muted,
+                            )
+                            NavigationBarItem(
+                                selected = tab == TAB_SERVER, onClick = { tab = TAB_SERVER },
+                                icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                                label = { Text("Server") }, colors = colors,
+                            )
+                            NavigationBarItem(
+                                selected = tab == TAB_MODELS, onClick = { tab = TAB_MODELS },
+                                icon = { Icon(Icons.Filled.List, contentDescription = null) },
+                                label = { Text("Models") }, colors = colors,
+                            )
                         }
                     },
-                    onShare = { url ->
-                        val send = Intent(Intent.ACTION_SEND)
-                            .setType("text/plain")
-                            .putExtra(Intent.EXTRA_TEXT, url)
-                        startActivity(Intent.createChooser(send, null))
-                    },
-                )
+                ) { padding ->
+                    when (tab) {
+                        TAB_SERVER -> ServerScreen(
+                            state = server,
+                            onStart = { LlmServerService.start(this) },
+                            onStop = { LlmServerService.stop(this) },
+                            onOpen = ::openUrl,
+                            onShare = ::shareUrl,
+                            onManageModels = { tab = TAB_MODELS },
+                            modifier = Modifier.padding(padding),
+                        )
+                        else -> ModelsScreen(
+                            state = models,
+                            actions = container.models,
+                            // GGUF has no registered MIME type, so allow any file; the manager checks it.
+                            onImportFile = { pickModelFile.launch(arrayOf("*/*")) },
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
+                }
             }
         }
     }
-}
 
-private operator fun <T> androidx.compose.runtime.State<T>.getValue(thisObj: Any?, property: kotlin.reflect.KProperty<*>): T = value
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+        }
+    }
+
+    private fun shareUrl(url: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    private companion object {
+        const val TAB_SERVER = 0
+        const val TAB_MODELS = 1
+    }
+}

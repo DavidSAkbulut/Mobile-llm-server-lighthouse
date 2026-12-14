@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 class LlamaCppEngine : InferenceEngine {
 
@@ -22,98 +26,126 @@ class LlamaCppEngine : InferenceEngine {
 
     @Volatile private var modelHandle: Long = 0L
     @Volatile private var loadedConfig: ModelLoadConfig? = null
+    /** Read once at load: status polls must never wait on the model lock during a long load. */
+    @Volatile private var loadedBytes: Long = 0L
+
+    /**
+     * Generations hold the read lock for as long as native code uses the model; load/unload take
+     * the write lock, so a model is never freed under a running generation (use-after-free).
+     */
+    private val modelLock = ReentrantReadWriteLock()
+    private val activeRequests = ConcurrentHashMap.newKeySet<String>()
 
     override suspend fun initialize(): EngineResult = EngineResult.Success
 
     override suspend fun loadModel(config: ModelLoadConfig): ModelLoadResult = withContext(Dispatchers.IO) {
-        releaseHandle()
-        val handle = LlamaCppJni.nativeLoadModel(
-            modelPath = config.modelPath,
-            contextLength = config.contextLength,
-            gpuLayers = config.gpuLayers,
-            threads = config.threads,
-        )
-        if (handle == 0L) return@withContext ModelLoadResult.Error("Failed to load ${config.modelPath}")
-        modelHandle = handle
-        loadedConfig = config
+        cancelActive()
+        modelLock.write {
+            releaseHandleLocked()
+            val handle = LlamaCppJni.nativeLoadModel(
+                modelPath = config.modelPath,
+                contextLength = config.contextLength,
+                gpuLayers = config.gpuLayers,
+                threads = config.threads,
+            )
+            if (handle == 0L) return@withContext ModelLoadResult.Error("Failed to load ${config.modelPath}")
+            modelHandle = handle
+            loadedBytes = LlamaCppJni.nativeModelMemoryBytes(handle)
+            loadedConfig = config
+        }
         ModelLoadResult.Success
     }
 
     override suspend fun unloadModel(modelId: String): EngineResult = withContext(Dispatchers.IO) {
         if (loadedConfig?.modelId != modelId) return@withContext EngineResult.Error("Model $modelId is not loaded")
-        releaseHandle()
+        cancelActive()
+        modelLock.write { releaseHandleLocked() }
         EngineResult.Success
     }
 
     override fun generate(request: GenerationRequest): Flow<GenerationEvent> = callbackFlow {
-        val handle = modelHandle
-        val config = loadedConfig
-        if (handle == 0L || config == null || config.modelId != request.modelId) {
-            send(GenerationEvent.Failed("model_not_loaded", "Model ${request.modelId} is not loaded"))
-            close()
-            return@callbackFlow
-        }
-
-        send(GenerationEvent.Started(request.requestId))
-
         val messages = buildList {
             request.systemPrompt?.takeIf { it.isNotBlank() }?.let { add("system" to it) }
             request.messages.forEach { add(it.role to it.content) }
         }
 
-        LlamaCppJni.nativeGenerate(
-            modelHandle = handle,
-            requestId = request.requestId,
-            roles = messages.map { it.first }.toTypedArray(),
-            contents = messages.map { it.second }.toTypedArray(),
-            contextLength = config.contextLength,
-            threads = config.threads,
-            temperature = request.temperature,
-            topP = request.topP,
-            maxTokens = request.maxTokens,
-            callback = object : LlamaCppJni.TokenCallback {
-                // Runs on the native generation thread, so blocking here applies backpressure
-                // instead of dropping tokens when the collector is slow.
-                override fun onToken(utf8: ByteArray): Boolean =
-                    trySendBlocking(GenerationEvent.Token(utf8.decodeToString())).isSuccess
+        // nativeGenerate blocks this IO thread, so the read lock is taken and released on one thread.
+        modelLock.read {
+            val handle = modelHandle
+            val config = loadedConfig
+            if (handle == 0L || config == null || config.modelId != request.modelId) {
+                trySend(GenerationEvent.Failed("model_not_loaded", "Model ${request.modelId} is not loaded"))
+                close()
+                return@read
+            }
+            trySend(GenerationEvent.Started(request.requestId))
+            activeRequests += request.requestId
+            try {
+                LlamaCppJni.nativeGenerate(
+                    modelHandle = handle,
+                    requestId = request.requestId,
+                    roles = messages.map { it.first }.toTypedArray(),
+                    contents = messages.map { it.second }.toTypedArray(),
+                    contextLength = config.contextLength,
+                    threads = config.threads,
+                    temperature = request.temperature,
+                    topP = request.topP,
+                    maxTokens = request.maxTokens,
+                    callback = object : LlamaCppJni.TokenCallback {
+                        // Blocking here applies backpressure instead of dropping tokens; it fails
+                        // (→ stop) once the collector is gone.
+                        override fun onToken(utf8: ByteArray): Boolean =
+                            trySendBlocking(GenerationEvent.Token(utf8.decodeToString())).isSuccess
 
-                override fun onDone(promptTokens: Int, completionTokens: Int) {
-                    trySendBlocking(
-                        GenerationEvent.Completed(TokenUsage(promptTokens, completionTokens, promptTokens + completionTokens))
-                    )
-                    close()
-                }
+                        override fun onDone(promptTokens: Int, completionTokens: Int) {
+                            trySendBlocking(
+                                GenerationEvent.Completed(TokenUsage(promptTokens, completionTokens, promptTokens + completionTokens))
+                            )
+                            close()
+                        }
 
-                override fun onError(message: String) {
-                    trySendBlocking(GenerationEvent.Failed("engine_error", message))
-                    close()
-                }
-            },
-        )
-
+                        override fun onError(message: String) {
+                            trySendBlocking(GenerationEvent.Failed("engine_error", message))
+                            close()
+                        }
+                    },
+                )
+            } finally {
+                activeRequests -= request.requestId
+            }
+        }
+        close()
         awaitClose { LlamaCppJni.nativeCancel(request.requestId) }
     }.flowOn(Dispatchers.IO)
 
     override suspend fun cancel(requestId: String) {
-        LlamaCppJni.nativeCancel(requestId)
+        if (modelHandle != 0L) LlamaCppJni.nativeCancel(requestId)
     }
 
     override suspend fun getStatus(): EngineStatus {
-        val handle = modelHandle
+        val config = loadedConfig
         return EngineStatus(
             engineId = engineId,
-            isReady = handle != 0L,
-            loadedModelId = loadedConfig?.modelId,
-            memoryUsageBytes = if (handle != 0L) LlamaCppJni.nativeModelMemoryBytes(handle) else 0L,
+            isReady = config != null,
+            loadedModelId = config?.modelId,
+            memoryUsageBytes = if (config != null) loadedBytes else 0L,
         )
     }
 
-    override suspend fun release() = withContext(Dispatchers.IO) { releaseHandle() }
+    override suspend fun release() = withContext(Dispatchers.IO) {
+        cancelActive()
+        modelLock.write { releaseHandleLocked() }
+    }
 
-    private fun releaseHandle() {
+    private fun cancelActive() {
+        activeRequests.toList().forEach { LlamaCppJni.nativeCancel(it) }
+    }
+
+    private fun releaseHandleLocked() {
         val handle = modelHandle
         modelHandle = 0L
         loadedConfig = null
+        loadedBytes = 0L
         if (handle != 0L) LlamaCppJni.nativeUnloadModel(handle)
     }
 }
