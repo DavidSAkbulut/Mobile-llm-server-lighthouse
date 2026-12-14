@@ -20,9 +20,8 @@ google-services.json
 CMakeFiles/
 CMakeCache.txt
 
-# Kotlin
+# Kotlin build outputs
 *.class
-kotlin/
 out/
 
 # Node / React WebGUI
