@@ -1,173 +1,185 @@
-# LLM-Mobile-Lighthouse
+<p align="center">
+  <img src="assets/emblem.jpg" alt="LLM-Mobile-Lighthouse emblem" width="180" />
+</p>
 
-**Run large language models locally on your Android device — with a built-in OpenAI-compatible API server, React WebGUI, and Mesh networking.**
+<h1 align="center">LLM-Mobile-Lighthouse</h1>
 
-> v1.0 · Magnitude-Inspired AI Engine · MESH v2.0 Ready
+<p align="center">
+  <b>Turn an Android phone into a local LLM server for your network.</b><br />
+  llama.cpp on the phone · OpenAI-compatible API · chat in any browser on the same Wi-Fi
+</p>
 
----
-
-## What is this?
-
-A single Android APK that turns your phone or tablet into a self-hosted AI platform:
-
-- **Local Inference** — llama.cpp (NDK), MLC LLM, ExecuTorch via a unified engine abstraction
-- **OpenAI-Compatible API** — `POST /v1/chat/completions` for OpenCode, Continue, Cline and any other client
-- **Built-in WebGUI** — full chat + admin portal served over your LAN, zero install on the client side
-- **Hugging Face Integration** — search, download and manage GGUF models directly from the app
-- **Mesh v2.0** — distribute inference across multiple Android devices on the same network
-
----
-
-## Architecture
-
-```
-┌─────────────────────────────────────────┐
-│  PRESENTATION                           │
-│  Jetpack Compose (Admin UI / Chat)      │
-│  React WebGUI  (LAN Browser Portal)    │
-├─────────────────────────────────────────┤
-│  APPLICATION SERVICES                   │
-│  Chat · Model · API Gateway · Agent     │
-├─────────────────────────────────────────┤
-│  UNIFIED AI RUNTIME  ← core design      │
-│  InferenceScheduler · EngineRegistry    │
-├─────────────────────────────────────────┤
-│  NATIVE RUNTIME                         │
-│  llama.cpp (NDK)  │  MLC LLM            │
-├─────────────────────────────────────────┤
-│  INFRASTRUCTURE                         │
-│  Ktor Server · Room/SQLite · OkHttp     │
-└─────────────────────────────────────────┘
-            ↓ Local Network
-  PC Browser · OpenCode · Any API Client
-```
+<p align="center">
+  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/latest"><b>⬇ Download the latest APK</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.0.0/Lighthouse-v1.0.0-arm64.apk">v1.0.0 (19.3 MB)</a>
+</p>
 
 ---
 
-## Project Structure
+## Download and install
 
-```
-Mobile-llm-server-lighthouse/
-├── android-app/            # Android application (Kotlin + Compose)
-│   ├── app/                # Entry point
-│   ├── feature-chat/       # Native chat UI
-│   ├── feature-models/     # Model library screen
-│   ├── feature-server/     # Server control screen
-│   ├── feature-admin/      # Admin dashboard
-│   ├── feature-settings/   # Settings
-│   ├── core-ui/            # Shared Compose components
-│   └── core-design/        # Theme and design system
-├── core/                   # Platform-agnostic business logic
-│   ├── core-inference/     # InferenceEngine interface + adapters
-│   ├── core-model/         # ModelDescriptor, ModelRepository
-│   ├── core-scheduler/     # InferenceScheduler
-│   ├── core-session/       # SessionManager
-│   ├── core-network/       # NetworkManager
-│   └── core-storage/       # StorageManager
-├── server/                 # Ktor HTTP server
-│   ├── openai/             # /v1/chat/completions, /v1/models
-│   ├── admin/              # /admin/v1/* endpoints
-│   └── webgui/             # Static file serving
-├── webgui/                 # React + TypeScript WebGUI
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   └── api/
-│   └── public/
-├── mesh/                   # v2.0 Mesh LLM (future)
-└── docs/                   # Architecture docs
-```
+1. Download **[Lighthouse-v1.0.0-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.0.0/Lighthouse-v1.0.0-arm64.apk)** on the phone
+   (all versions: [Releases](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases)).
+2. Open it and allow installs from your browser or file manager when Android asks.
+3. In the app, open **Models** and download **Qwen2.5 0.5B Instruct** (468 MB) to start.
+4. On the **Server** tab, open the address shown (or scan the QR code) from a computer or another phone on the same Wi-Fi.
+
+**Needs:** Android 9 (API 28) or newer on a 64-bit ARM phone (arm64-v8a).
+
+The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256:
+`1cd7281a4fa9c2c9fd6c4e733a791a43ae23043d9d0666c030d74adf604722b2`
 
 ---
 
-## Supported Devices
+## What it does
 
-| Profile | RAM | Use Case |
-|---------|-----|----------|
-| Basic | 4–6 GB | Web server, API, small CPU models (1–3B) |
-| Standard | 6–8 GB | 3–7B quantized models |
-| Advanced | 8–12 GB | 7B+ models, NPU acceleration |
-| High Performance | 12 GB+ | Large quantized models |
+- **Runs models on the phone** with llama.cpp, built through the NDK. Any GGUF model works.
+- **OpenAI-compatible API** on port 8080, so OpenCode, Continue, Cline and other OpenAI clients can use the phone as their model.
+- **WebGUI**: chat and server status in any browser, at `http://lighthouse.local:8080` or the phone's IP. Nothing to install on the other device.
+- **Model manager**:
+  - Download from a curated list (Qwen2.5, Llama 3.2, Gemma 3, SmolLM2, Qwen3). Downloads resume after interruptions.
+  - Or import a `.gguf` file, or download one from a link.
+  - Load and unload models from the app or the WebGUI. The last model loads again when the app starts.
+- **GPU offload with Vulkan**: uses the phone's GPU when it supports Vulkan 1.2 (Adreno, Mali, Xclipse, PowerVR).
+  - If the GPU can't start or load the model, the app falls back to the CPU on its own.
+  - The Models tab has a switch to turn the GPU off.
+- **Runs in the background** as a foreground service with a notification, so the server stays up with the screen off.
 
-**Minimum:** Android API 28, arm64-v8a
+### Which model fits my phone?
 
-**GPU:** models are offloaded to the GPU through llama.cpp's Vulkan backend when the phone has a
-Vulkan 1.2 GPU (Adreno, Mali, Xclipse, PowerVR). If the GPU cannot start or load the model, the app
-falls back to the CPU on its own; the Models tab has a switch to turn the GPU off.
+| Phone RAM | Good models |
+|-----------|-------------|
+| 4–6 GB | 0.5B–1.7B (Qwen2.5 0.5B/1.5B, Llama 3.2 1B, Gemma 3 1B, SmolLM2 1.7B) |
+| 6–8 GB | up to 3B (Llama 3.2 3B) |
+| 8 GB+ | 4B (Qwen3 4B) and larger quantized models |
+
+The app won't load a model file larger than 60% of the phone's memory.
 
 ---
 
-## OpenAI API Compatibility
+## Use the API
+
+The phone shows its address on the Server tab. Use `lighthouse.local` from computers, Macs and iPhones. Android browsers don't resolve `.local` names, so use the IP there.
 
 ```bash
-curl http://192.168.1.x:8080/v1/chat/completions \
+curl http://lighthouse.local:8080/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_API_KEY" \
   -d '{
-    "model": "llama-3-8b",
+    "model": "qwen2.5-0.5b-instruct-q4_k_m",
     "messages": [{"role": "user", "content": "Hello!"}],
     "stream": true
   }'
 ```
 
-**OpenCode / Continue config:**
+The model id is the file name without `.gguf`; `GET /v1/models` lists the one that is loaded.
+
+**OpenCode / Continue:**
 ```json
 {
   "provider": "openai-compatible",
-  "baseURL": "http://192.168.1.x:8080/v1",
-  "apiKey": "sk-local-android-llm",
-  "model": "llama-3-8b"
+  "baseURL": "http://lighthouse.local:8080/v1",
+  "apiKey": "any-value",
+  "model": "qwen2.5-0.5b-instruct-q4_k_m"
 }
+```
+
+The app doesn't require an API key. Clients that insist on one can send any value.
+
+> **Security:** the server is open to anyone on the same network and has no login. Use it only on networks you trust.
+
+### Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/v1/models` | The loaded model |
+| GET | `/v1/models/{id}` | One model |
+| POST | `/v1/chat/completions` | Chat, with streaming (SSE) |
+| GET | `/admin/v1/status` | Addresses, uptime, queue, loaded model, CPU or GPU |
+| GET | `/admin/v1/models` | Models on the phone |
+| POST | `/admin/v1/models/{id}/load` | Load a model (replaces the loaded one) |
+| POST | `/admin/v1/models/{id}/unload` | Unload a model |
+
+`/v1/completions` and `/v1/embeddings` exist but return `501 Not Implemented` for now.
+
+---
+
+## How it works
+
+Every request takes the same path: Ktor → scheduler → `InferenceEngine`. Nothing calls llama.cpp directly, so other engines can be added behind the same interface. The design follows [Magnitude](https://github.com/magnitudedev/magnitude).
+
+```
+  Browser · OpenCode · any OpenAI client
+                  │  Wi-Fi (port 8080)
+┌─────────────────▼───────────────────────┐
+│  Ktor server   OpenAI API · admin API   │
+│                WebGUI (React)           │
+├─────────────────────────────────────────┤
+│  InferenceScheduler   queue, cancel     │
+├─────────────────────────────────────────┤
+│  InferenceEngine  →  llama.cpp (JNI)    │
+│                      CPU or Vulkan GPU  │
+└─────────────────────────────────────────┘
+  Android app: Compose UI · model manager · foreground service · mDNS
+```
+
+### Project structure
+
+```
+Mobile-llm-server-lighthouse/
+├── android-app/
+│   ├── app/              # Activity, service, model manager, llama.cpp JNI (src/main/cpp)
+│   ├── feature-server/   # Server tab: addresses, QR code, start/stop
+│   ├── feature-models/   # Models tab: catalog, downloads, GPU switch
+│   └── core-design/      # Theme
+├── core/                 # Plain Kotlin/JVM, no Android
+│   ├── core-inference/   # InferenceEngine + llama.cpp engine
+│   ├── core-model/       # Model descriptors, repository, load/unload
+│   ├── core-scheduler/   # Request queue and cancellation
+│   └── core-network/     # LAN addresses, mDNS (lighthouse.local)
+├── server/               # Ktor server: OpenAI + admin routes, serves the WebGUI
+├── webgui/               # React + TypeScript + Vite
+├── assets/               # Emblem and icon generator
+└── docs/                 # Architecture notes
 ```
 
 ---
 
-## Endpoints
+## Build from source
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/v1/models` | List loaded models |
-| POST | `/v1/chat/completions` | Chat (streaming SSE) |
-| POST | `/v1/completions` | Text completion |
-| POST | `/v1/embeddings` | Embeddings (engine permitting) |
-| GET | `/health` | Server health check |
-| GET | `/admin/v1/status` | System status |
-| GET | `/admin/v1/models` | Model management |
-| POST | `/admin/v1/models/{id}/load` | Load a model (replaces the loaded one) |
-| POST | `/admin/v1/models/{id}/unload` | Unload a model |
-
----
-
-## Development
-
-Requirements: JDK 17+, Node.js 20+, Android SDK + NDK (for the APK only).
-
-The APK's Vulkan backend also needs, at build time:
-- Python 3 and internet access on the first build (llama.cpp fetches pinned Shaderc sources);
-- a C++ compiler for the build machine: on Windows, Visual Studio or Build Tools 2022 with the
-  "Desktop development with C++" workload (found automatically); on Linux/macOS, gcc or clang.
-
-Pass `-DLIGHTHOUSE_VULKAN=OFF` to CMake (in `android-app/app/build.gradle.kts`) for a CPU-only build.
+**Requirements:**
+- JDK 17+ and Node.js 20+.
+- For the APK: Android SDK and NDK 27.
+- For the Vulkan backend, also:
+  - Python 3, and internet access on the first build (llama.cpp fetches pinned Shaderc sources).
+  - A C++ compiler for the build machine:
+    - Windows: Visual Studio or Build Tools 2022 with the "Desktop development with C++" workload. It is found automatically.
+    - Linux/macOS: gcc or clang.
 
 ```bash
 # llama.cpp and Vulkan-Headers are submodules. On Windows pass core.longpaths: llama.cpp has very long paths.
 git -c core.longpaths=true submodule update --init --depth 1
 
+# APKs
+./gradlew :android-app:app:assembleDebug     # arm64-v8a + x86_64 (emulator)
+./gradlew :android-app:app:assembleRelease   # arm64-v8a only
+
 # API server + WebGUI on the desktop JVM with a demo engine — no phone needed
-./gradlew :server:runDev                        # http://localhost:8080
+./gradlew :server:runDev                             # http://localhost:8080
 LIGHTHOUSE_API_KEY=secret ./gradlew :server:runDev   # require a Bearer key
 
 # WebGUI with hot reload, proxied to the server above
-cd webgui && npm install && npm run dev         # http://localhost:5173
+cd webgui && npm install && npm run dev              # http://localhost:5173
 ```
 
-The WebGUI is built by Vite during the `:server` build and packaged as classpath resources,
-so the phone serves it from the same port as the API.
+Build notes:
+- The first native build takes about 15 minutes; later builds take seconds to a few minutes.
+- For a CPU-only build, pass `-DLIGHTHOUSE_VULKAN=OFF` to CMake in `android-app/app/build.gradle.kts`.
+- Vite builds the WebGUI during the `:server` build and packages it as classpath resources, so the phone serves it from the same port as the API.
 
 ### Release signing
 
-`./gradlew :android-app:app:assembleRelease` signs the APK when it finds a key, either in a
-git-ignored `keystore.properties` in the repo root:
+`assembleRelease` signs the APK when it finds a key. Put it in a git-ignored `keystore.properties` in the repo root:
 
 ```properties
 storeFile=keystore/lighthouse-release.jks
@@ -176,35 +188,43 @@ keyAlias=lighthouse
 keyPassword=...
 ```
 
-or in the `LIGHTHOUSE_KEYSTORE_FILE`, `LIGHTHOUSE_KEYSTORE_PASSWORD`, `LIGHTHOUSE_KEY_ALIAS` and
-`LIGHTHOUSE_KEY_PASSWORD` environment variables (for CI). Without either it builds an unsigned APK.
-Never commit the keystore; keep a backup, since updates must be signed with the same key.
+On CI, use these environment variables instead:
+- `LIGHTHOUSE_KEYSTORE_FILE`
+- `LIGHTHOUSE_KEYSTORE_PASSWORD`
+- `LIGHTHOUSE_KEY_ALIAS`
+- `LIGHTHOUSE_KEY_PASSWORD`
+
+Without a key, it builds an unsigned APK.
+
+Never commit the keystore. Keep a backup: every update must be signed with the same key.
 
 ---
 
 ## Roadmap
 
-- [x] Architecture design
-- [x] UI mockup (interactive HTML)
-- [x] v1.0 — llama.cpp NDK + Ktor API server
-- [x] v1.1 — Hugging Face downloader + model manager
-- [x] v1.2 — React WebGUI (Open WebUI inspired)
-- [x] v1.3 — Vulkan GPU offload with CPU fallback
-- [ ] v1.4 — MLC LLM engine adapter
-- [ ] v2.0 — Mesh LLM distributed inference
+**Done in v1.0.0**
+- [x] llama.cpp on Android (NDK) with an OpenAI-compatible Ktor server
+- [x] React WebGUI served over the LAN, `lighthouse.local` via mDNS
+- [x] Model manager: curated downloads, import, load/unload
+- [x] Vulkan GPU offload with CPU fallback
+
+**Next**
+- [ ] API key setting in the app
+- [ ] `/v1/completions` and `/v1/embeddings`
+- [ ] Hugging Face search inside the app
+- [ ] MLC LLM engine adapter
+- [ ] v2.0: Mesh LLM, inference spread across several phones on the same network
 
 ---
 
 ## References
 
-- [Magnitude](https://github.com/magnitudedev/magnitude) — Architecture inspiration
-- [Open WebUI](https://github.com/open-webui/open-webui) — WebGUI reference
-- [llama.cpp](https://github.com/ggerganov/llama.cpp) — Inference engine
-- [MLC LLM](https://github.com/mlc-ai/mlc-llm) — GPU-accelerated inference
+- [llama.cpp](https://github.com/ggml-org/llama.cpp): inference engine
+- [Magnitude](https://github.com/magnitudedev/magnitude): architecture inspiration
+- [Open WebUI](https://github.com/open-webui/open-webui): WebGUI reference
+- [MLC LLM](https://github.com/mlc-ai/mlc-llm): planned second engine
 - [local-llms-on-android](https://github.com/dineshsoudagar/local-llms-on-android)
 - [termux-llm](https://github.com/orailnoor/termux-llm)
-
----
 
 ## License
 
