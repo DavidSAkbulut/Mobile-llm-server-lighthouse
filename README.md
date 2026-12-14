@@ -12,14 +12,14 @@
 <p align="center">
   <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/latest"><b>⬇ Download the latest APK</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.3.0/Lighthouse-v1.3.0-arm64.apk">v1.3.0 (19.4 MB)</a>
+  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.4.0/Lighthouse-v1.4.0-arm64.apk">v1.4.0 (13.8 MB)</a>
 </p>
 
 ---
 
 ## Download and install
 
-1. Download **[Lighthouse-v1.3.0-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.3.0/Lighthouse-v1.3.0-arm64.apk)** on the phone
+1. Download **[Lighthouse-v1.4.0-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.4.0/Lighthouse-v1.4.0-arm64.apk)** on the phone
    (all versions: [Releases](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases)).
 2. Open it and allow installs from your browser or file manager when Android asks.
 3. In the app, open **Models** and download **Qwen2.5 0.5B Instruct** (468 MB) to start.
@@ -27,8 +27,10 @@
 
 **Needs:** Android 9 (API 28) or newer on a 64-bit ARM phone (arm64-v8a).
 
-The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256:
-`1cd7281a4fa9c2c9fd6c4e733a791a43ae23043d9d0666c030d74adf604722b2`
+The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256 (from v1.4.0 on):
+`5a7e99d95792ab639125d5c151c84aacf8f8e504dcdc5e9ca4b74467f7509696`
+
+**Coming from v1.3.0 or older?** v1.4.0 is signed with a new key, so Android will not install it over an older version. Uninstall the old Lighthouse first (its downloaded models and settings are removed with it), then install v1.4.0.
 
 ---
 

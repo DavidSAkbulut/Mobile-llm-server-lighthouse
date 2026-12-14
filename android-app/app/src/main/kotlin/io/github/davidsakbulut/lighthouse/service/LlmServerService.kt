@@ -76,6 +76,9 @@ class LlmServerService : Service() {
         serverJob = scope.launch {
             if (stopOld) runCatching { container.server.stop() }
             val server = container.serverForCurrentPort()
+            // The chat page and the Server tab follow this port: after a port change while
+            // running, the old one would leave the in-app chat talking to a closed port.
+            container.controller.update { it.copy(port = server.port) }
             try {
                 server.start()
             } catch (e: Throwable) {
@@ -111,6 +114,7 @@ class LlmServerService : Service() {
         container.controller.update {
             it.copy(
                 status = ServerUiState.Status.Running,
+                port = container.server.port,
                 hostnameUrl = addresses.hostnameUrl,
                 ipUrls = addresses.ipUrls,
                 installedModels = models.size,
