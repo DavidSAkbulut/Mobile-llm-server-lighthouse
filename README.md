@@ -265,7 +265,7 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] OpenCL GPU backend for Adreno GPUs without Vulkan 1.2 (experimental, opt-in); flash attention off there (the Adreno OpenCL compiler crashes on it); a short GPU warm-up at load so a driver crash happens inside the guarded load
 - [ ] Make OpenCL worth turning on: shorter GPU batches so the screen stays responsive, measure Q4_0/Q8_0 models (Qualcomm's kernels target those)
 - [ ] Notice a client that disconnects while a long prompt is being read (non-streaming requests run to the end today)
-- [ ] Hugging Face search inside the app
+- [x] Hugging Face search inside the app (Models tab: search, pick a GGUF file, download; gated and split models are left out)
 - [ ] MLC LLM engine adapter
 - [ ] v2.0: Mesh LLM, inference spread across several phones on the same network
 

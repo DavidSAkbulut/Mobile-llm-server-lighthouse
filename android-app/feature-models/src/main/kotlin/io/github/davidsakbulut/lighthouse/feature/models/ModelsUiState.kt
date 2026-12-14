@@ -8,9 +8,48 @@ data class ModelsUiState(
     val freeBytes: Long = 0,
     val gpu: GpuUi = GpuUi(),
     val context: ContextUi = ContextUi(),
+    /** Hugging Face search. */
+    val hub: HubUi = HubUi(),
     /** One-off feedback ("Download failed: …"); cleared by onDismissMessage. */
     val message: String? = null,
 )
+
+/** Searching Hugging Face for GGUF models and picking a file from one. */
+data class HubUi(
+    val query: String = "",
+    val searching: Boolean = false,
+    /** Null before the first search. */
+    val results: List<HubRepo>? = null,
+    /** The repository whose files are shown, or null. */
+    val openRepo: String? = null,
+    val loadingFiles: Boolean = false,
+    val files: List<HubFile> = emptyList(),
+    /** Why the search or the file list failed, e.g. "No internet connection". */
+    val error: String? = null,
+)
+
+data class HubRepo(
+    /** "owner/name", e.g. "Qwen/Qwen2.5-0.5B-Instruct-GGUF". */
+    val id: String,
+    val downloads: Long,
+    val likes: Long,
+    val license: String?,
+)
+
+data class HubFile(
+    /** Path inside the repository, e.g. "qwen2.5-0.5b-instruct-q4_k_m.gguf". */
+    val path: String,
+    val sizeBytes: Long,
+    /** e.g. "Q4_K_M"; null when the name does not say. */
+    val quant: String?,
+    /** Bigger than this phone can comfortably hold in RAM. */
+    val tooBig: Boolean,
+    val status: ModelItem.Status = ModelItem.Status.Available,
+    /** 0..1 while downloading. */
+    val progress: Float? = null,
+) {
+    val name: String get() = path.substringAfterLast('/')
+}
 
 /** GPU acceleration (llama.cpp Vulkan backend). */
 data class GpuUi(
@@ -72,4 +111,10 @@ interface ModelsActions {
     /** Tokens per request; 0 = automatic. Values outside ContextUi.MIN..MAX are refused. */
     fun setContextLength(tokens: Int)
     fun dismissMessage()
+
+    /** Searches Hugging Face for GGUF repositories matching [query]. */
+    fun searchHub(query: String)
+    /** Shows the GGUF files of [repo]; null closes the list. */
+    fun openHubRepo(repo: String?)
+    fun downloadHubFile(repo: String, file: HubFile)
 }

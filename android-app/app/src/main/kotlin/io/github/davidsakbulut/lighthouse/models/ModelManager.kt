@@ -8,6 +8,8 @@ import android.provider.OpenableColumns
 import android.util.Log
 import io.github.davidsakbulut.lighthouse.feature.models.ContextUi
 import io.github.davidsakbulut.lighthouse.feature.models.GpuUi
+import io.github.davidsakbulut.lighthouse.feature.models.HubFile
+import io.github.davidsakbulut.lighthouse.feature.models.HubUi
 import io.github.davidsakbulut.lighthouse.feature.models.ModelItem
 import io.github.davidsakbulut.lighthouse.feature.models.ModelsActions
 import io.github.davidsakbulut.lighthouse.feature.models.ModelsUiState
@@ -85,16 +87,23 @@ class ModelManager(
      * system prompts. The KV cache is only allocated per request, as needed, and the native side
      * also caps it at the model's own limit.
      */
+    private val totalRam: Long = ActivityManager.MemoryInfo().also {
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
+    }.totalMem
+
     private val autoContext: Int = run {
-        val mem = ActivityManager.MemoryInfo().also {
-            context.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
-        }.totalMem
+        val mem = totalRam
         when {
             mem >= 7_500_000_000L -> 32_768
             mem >= 5_500_000_000L -> 16_384
             else -> 8_192
         }
     }
+
+    private val hubClient = HuggingFaceHub(http)
+    private val hub = MutableStateFlow(HubUi())
+    private var hubSearchJob: Job? = null
+    private var hubFilesJob: Job? = null
 
     private val ctx = MutableStateFlow(ContextUi(setting = prefs.getInt(KEY_CONTEXT, 0), autoTokens = autoContext))
 
@@ -106,6 +115,7 @@ class ModelManager(
             buildState(files, transfers, loading, loaded, msg)
         }.combine(gpu) { s, g -> s.copy(gpu = g) }
             .combine(ctx) { s, c -> s.copy(context = c) }
+            .combine(hub) { s, h -> s.copy(hub = h.copy(files = h.files.map { f -> withStatus(f, s) })) }
             .stateIn(scope, SharingStarted.Eagerly, ModelsUiState())
 
     init {
@@ -198,6 +208,83 @@ class ModelManager(
     }
 
     /** Copies a user-picked .gguf (Storage Access Framework) into the models folder. */
+    override fun searchHub(query: String) {
+        val q = query.trim()
+        if (q.length < 2) {
+            hub.update { it.copy(query = q, error = "Type at least 2 letters.") }
+            return
+        }
+        hubSearchJob?.cancel()
+        hubFilesJob?.cancel()
+        hub.update { HubUi(query = q, searching = true, results = it.results) }
+        hubSearchJob = scope.launch(Dispatchers.IO) {
+            try {
+                val results = hubClient.search(q)
+                hub.update { it.copy(searching = false, results = results, error = null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w(TAG, "Hugging Face search failed", e)
+                hub.update { it.copy(searching = false, error = hubError(e)) }
+            }
+        }
+    }
+
+    override fun openHubRepo(repo: String?) {
+        hubFilesJob?.cancel()
+        if (repo == null || !HuggingFaceHub.REPO.matches(repo)) {
+            hub.update { it.copy(openRepo = null, files = emptyList(), loadingFiles = false) }
+            return
+        }
+        hub.update { it.copy(openRepo = repo, files = emptyList(), loadingFiles = true, error = null) }
+        hubFilesJob = scope.launch(Dispatchers.IO) {
+            try {
+                val result = hubClient.files(repo, totalRam)
+                val error = when {
+                    result.gated -> "This model needs a Hugging Face account and an accepted licence. Lighthouse downloads without an account, so pick another repository."
+                    result.files.isEmpty() -> "No single-file GGUF model in this repository."
+                    else -> null
+                }
+                hub.update {
+                    if (it.openRepo != repo) it
+                    else it.copy(loadingFiles = false, files = if (result.gated) emptyList() else result.files, error = error)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w(TAG, "Hugging Face file list failed", e)
+                hub.update { if (it.openRepo != repo) it else it.copy(loadingFiles = false, error = hubError(e)) }
+            }
+        }
+    }
+
+    override fun downloadHubFile(repo: String, file: HubFile) {
+        val fileName = file.name
+        if (!HuggingFaceHub.REPO.matches(repo) || !fileName.endsWith(".gguf", ignoreCase = true) || fileName.startsWith(".")) {
+            message.value = "Cannot download $fileName."
+            return
+        }
+        val id = fileName.substringBeforeLast('.')
+        startDownload(id, id, HuggingFaceHub.fileUrl(repo, file.path), fileName, file.sizeBytes)
+    }
+
+    /** A hub file's state on this phone: installed, downloading, or not here yet. */
+    private fun withStatus(file: HubFile, state: ModelsUiState): HubFile {
+        val id = file.name.substringBeforeLast('.')
+        val local = state.onDevice.firstOrNull { it.id == id } ?: state.catalog.firstOrNull { it.id == id && it.status == ModelItem.Status.Downloading }
+        return when (local?.status) {
+            null, ModelItem.Status.Available -> file
+            ModelItem.Status.Downloading -> file.copy(status = ModelItem.Status.Downloading, progress = local.progress)
+            else -> file.copy(status = ModelItem.Status.Installed)
+        }
+    }
+
+    private fun hubError(e: Throwable): String = when (e) {
+        is java.net.UnknownHostException -> "No internet connection."
+        is java.net.SocketTimeoutException -> "Hugging Face did not answer in time. Try again."
+        else -> e.message ?: "Hugging Face could not be reached."
+    }
+
     fun importFrom(uri: Uri) {
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) to c.getLong(1) else null }

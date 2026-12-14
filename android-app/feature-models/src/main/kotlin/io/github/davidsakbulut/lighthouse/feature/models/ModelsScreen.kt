@@ -102,6 +102,8 @@ fun ModelsScreen(
             }
         }
 
+        hubSearch(state.hub, actions)
+
         if (state.catalog.isNotEmpty()) {
             item { SectionTitle("Download") }
             items(state.catalog, key = { "c-" + it.id }) { model -> CatalogCard(model, actions) }
@@ -412,6 +414,9 @@ private fun ModelsScreenPreview() {
                 override fun setGpuEnabled(enabled: Boolean) {}
                 override fun setContextLength(tokens: Int) {}
                 override fun dismissMessage() {}
+                override fun searchHub(query: String) {}
+                override fun openHubRepo(repo: String?) {}
+                override fun downloadHubFile(repo: String, file: HubFile) {}
             },
             onImportFile = {},
             modifier = Modifier.background(Color(0xFF050505)),
