@@ -4,7 +4,11 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
+#ifdef LIGHTHOUSE_VULKAN
+#include <vulkan/vulkan.h>
+#endif
 
 #include "llama.h"
 
@@ -96,12 +100,50 @@ static void init_backend() {
 // Set when the GPU failed to load a model; later loads go straight to the CPU.
 static std::atomic<bool> g_gpu_failed{false};
 
+// Names of GPUs whose driver reports Vulkan 1.2 or newer. ggml-vulkan only checks the instance
+// version, then uses 1.2 features on any device: on a 1.1 driver (seen on Adreno 710) those
+// functions are null and loading a model crashes the app. Such GPUs are left out.
+static const std::unordered_set<std::string>& vulkan12_devices() {
+    static const std::unordered_set<std::string> names = [] {
+        std::unordered_set<std::string> out;
+#ifdef LIGHTHOUSE_VULKAN
+        VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+        app.apiVersion = VK_API_VERSION_1_1;
+        VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+        info.pApplicationInfo = &app;
+        VkInstance instance = VK_NULL_HANDLE;
+        if (vkCreateInstance(&info, nullptr, &instance) != VK_SUCCESS) return out;
+        uint32_t count = 0;
+        vkEnumeratePhysicalDevices(instance, &count, nullptr);
+        std::vector<VkPhysicalDevice> devices(count);
+        vkEnumeratePhysicalDevices(instance, &count, devices.data());
+        for (VkPhysicalDevice d : devices) {
+            VkPhysicalDeviceProperties p;
+            vkGetPhysicalDeviceProperties(d, &p);
+            bool ok = p.apiVersion >= VK_API_VERSION_1_2;
+            LOGI("Vulkan device %s: API %u.%u.%u%s", p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion),
+                 VK_API_VERSION_MINOR(p.apiVersion), VK_API_VERSION_PATCH(p.apiVersion), ok ? "" : " (below 1.2, not used)");
+            if (ok) out.insert(p.deviceName);
+        }
+        vkDestroyInstance(instance, nullptr);
+#endif
+        return out;
+    }();
+    return names;
+}
+
+static bool usable_gpu(ggml_backend_dev_t dev) {
+    auto type = ggml_backend_dev_type(dev);
+    if (type != GGML_BACKEND_DEVICE_TYPE_GPU && type != GGML_BACKEND_DEVICE_TYPE_IGPU) return false;
+    const char* desc = ggml_backend_dev_description(dev);
+    return desc && vulkan12_devices().count(desc) > 0;
+}
+
 static bool has_gpu() {
     init_backend();
     if (g_gpu_failed.load()) return false;
     for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
-        auto type = ggml_backend_dev_type(ggml_backend_dev_get(i));
-        if (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) return true;
+        if (usable_gpu(ggml_backend_dev_get(i))) return true;
     }
     return false;
 }
@@ -116,8 +158,14 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
 
     static ggml_backend_dev_t no_devices[] = { nullptr };
     llama_model* model = nullptr;
+    std::vector<ggml_backend_dev_t> gpus;
     if (want_gpu) {
+        for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+            if (usable_gpu(ggml_backend_dev_get(i))) gpus.push_back(ggml_backend_dev_get(i));
+        }
+        gpus.push_back(nullptr);
         llama_model_params mparams = llama_model_default_params();
+        mparams.devices = gpus.data();
         mparams.n_gpu_layers = gpuLayers;
         model = llama_model_load_from_file(path.c_str(), mparams);
         if (!model) {
@@ -170,8 +218,7 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     std::vector<std::string> out;
     for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
         ggml_backend_dev_t dev = ggml_backend_dev_get(i);
-        auto type = ggml_backend_dev_type(dev);
-        if (type != GGML_BACKEND_DEVICE_TYPE_GPU && type != GGML_BACKEND_DEVICE_TYPE_IGPU) continue;
+        if (!usable_gpu(dev)) continue;
         size_t free_mem = 0, total_mem = 0;
         ggml_backend_dev_memory(dev, &free_mem, &total_mem);
         const char* desc = ggml_backend_dev_description(dev);

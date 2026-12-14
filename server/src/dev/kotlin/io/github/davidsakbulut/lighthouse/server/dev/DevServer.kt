@@ -85,7 +85,9 @@ fun main() {
         models = models,
         engineStatus = { listOf(engine.getStatus()) },
     )
-    val server = LighthouseServer(ServerConfig(port = 8080, apiKey = { apiKey }), deps)
+    // A different mDNS name than the phone: the same name would answer lighthouse.local with this
+    // computer's address, and other machines cache that answer after the dev server stops.
+    val server = LighthouseServer(ServerConfig(port = 8080, apiKey = { apiKey }, mdnsName = "lighthouse-dev"), deps)
     server.start()
     println("LLM-Mobile-Lighthouse dev server" + if (apiKey != null) " (API key required)" else "")
     println("  Local:   http://localhost:8080")

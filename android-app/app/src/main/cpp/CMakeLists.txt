@@ -63,6 +63,12 @@ add_subdirectory(${LLAMA_CPP_DIR} llama_build)
 # JNI bridge, loaded by LlamaCppJni via System.loadLibrary("llm_jni")
 add_library(llm_jni SHARED llama_jni.cpp)
 target_link_libraries(llm_jni PRIVATE llama ggml android log)
+if(LIGHTHOUSE_VULKAN)
+    # llama_jni.cpp asks Vulkan for each GPU's API version before letting ggml use it.
+    target_compile_definitions(llm_jni PRIVATE LIGHTHOUSE_VULKAN)
+    target_include_directories(llm_jni PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Vulkan-Headers/include)
+    target_link_libraries(llm_jni PRIVATE ${ANDROID_VULKAN_LIB})
+endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
     target_link_options(llm_jni PRIVATE -Wl,--strip-all)

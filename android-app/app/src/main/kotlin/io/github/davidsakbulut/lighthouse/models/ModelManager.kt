@@ -86,6 +86,13 @@ class ModelManager(
             .stateIn(scope, SharingStarted.Eagerly, ModelsUiState())
 
     init {
+        // A GPU load that never finished means the GPU driver crashed the app (a native crash
+        // cannot be caught). Stay on the CPU from now on instead of crashing again.
+        if (prefs.getBoolean(KEY_GPU_LOAD_PENDING, false)) {
+            prefs.edit().putBoolean(KEY_GPU_LOAD_PENDING, false).putBoolean(KEY_GPU, false).commit()
+            gpu.update { it.copy(enabled = false) }
+            message.value = "The GPU crashed the app while loading a model, so GPU acceleration is now off. Models run on the CPU."
+        }
         // Probing Vulkan loads the native library and can take a moment; keep it off the main thread.
         scope.launch(Dispatchers.IO) {
             gpuDevices = runCatching { engine.accelerators() }.getOrDefault(emptyList())
@@ -224,16 +231,20 @@ class ModelManager(
         }
 
         loadingId.value = id
+        val onGpu = gpu.value.enabled && gpuDevices.isNotEmpty()
+        // commit(), not apply(): the flag must be on disk before native code can crash the process.
+        if (onGpu) prefs.edit().putBoolean(KEY_GPU_LOAD_PENDING, true).commit()
         try {
             val result = engine.loadModel(
                 ModelLoadConfig(
                     modelId = id,
                     modelPath = file.absolutePath,
                     contextLength = CONTEXT_LENGTH,
-                    gpuLayers = if (gpu.value.enabled && gpuDevices.isNotEmpty()) -1 else 0,
+                    gpuLayers = if (onGpu) -1 else 0,
                     threads = threadCount(),
                 )
             )
+            if (onGpu) prefs.edit().putBoolean(KEY_GPU_LOAD_PENDING, false).apply()
             return when (result) {
                 ModelLoadResult.Success -> {
                     loadedId.value = id
@@ -423,6 +434,7 @@ class ModelManager(
         const val TAG = "ModelManager"
         const val KEY_LAST_LOADED = "last_loaded"
         const val KEY_GPU = "gpu_enabled"
+        const val KEY_GPU_LOAD_PENDING = "gpu_load_pending"
         const val CONTEXT_LENGTH = 4096
         const val SPACE_MARGIN = 200L * 1024 * 1024
         val QUANT = Regex("""(?i)(?:IQ|Q)\d(?:_[A-Z0-9]+)*|BF16|F16|F32""")
