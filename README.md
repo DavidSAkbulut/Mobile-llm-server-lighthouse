@@ -12,14 +12,14 @@
 <p align="center">
   <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/latest"><b>⬇ Download the latest APK</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.2.0/Lighthouse-v1.2.0-arm64.apk">v1.2.0 (19.3 MB)</a>
+  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.3.0/Lighthouse-v1.3.0-arm64.apk">v1.3.0 (19.4 MB)</a>
 </p>
 
 ---
 
 ## Download and install
 
-1. Download **[Lighthouse-v1.2.0-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.2.0/Lighthouse-v1.2.0-arm64.apk)** on the phone
+1. Download **[Lighthouse-v1.3.0-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.3.0/Lighthouse-v1.3.0-arm64.apk)** on the phone
    (all versions: [Releases](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases)).
 2. Open it and allow installs from your browser or file manager when Android asks.
 3. In the app, open **Models** and download **Qwen2.5 0.5B Instruct** (468 MB) to start.
@@ -230,6 +230,9 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] Context window setting; clear 400 error for too-long prompts (OpenCode, Cline)
 - [x] Text file attachments in the WebGUI
 - [x] No GPU crash on Vulkan 1.1 drivers; mobile-data addresses hidden
+
+**Done in v1.3.0**
+- [x] Web search in the WebGUI through Brave Search, with sources
 
 **Next**
 - [ ] `/v1/completions` and `/v1/embeddings`
