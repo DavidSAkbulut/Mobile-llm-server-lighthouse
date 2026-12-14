@@ -256,18 +256,27 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] Big attachments (up to 20 MB) cut to the parts matching the question
 - [x] CPU variants picked at runtime (dotprod, fp16, i8mm): about 2x faster prompt reading on recent phones
 - [x] Long prompts read in slices: Stop works while a prompt is being read; mild repeat penalty
+- [x] OpenCL GPU backend for Adreno GPUs without Vulkan 1.2 (experimental, opt-in); flash attention off there (the Adreno OpenCL compiler crashes on it); a short GPU warm-up at load so a driver crash happens inside the guarded load
 
 **Done in v1.4.1**
 - [x] Chat tab keeps its conversations, model and settings when the server port changes (they were tied to the port before)
 - [x] The chat page reloads by itself while the server opens a new port
 
 **Next**
-- [x] OpenCL GPU backend for Adreno GPUs without Vulkan 1.2 (experimental, opt-in); flash attention off there (the Adreno OpenCL compiler crashes on it); a short GPU warm-up at load so a driver crash happens inside the guarded load
 - [ ] Make OpenCL worth turning on: shorter GPU batches so the screen stays responsive, measure Q4_0/Q8_0 models (Qualcomm's kernels target those)
-- [ ] Notice a client that disconnects while a long prompt is being read (non-streaming requests run to the end today)
+- [x] Notice a client that disconnects during a non-streaming request: the model stops within seconds instead of running to the end
 - [x] Hugging Face search inside the app (Models tab: search, pick a GGUF file, download; gated and split models are left out)
 - [ ] MLC LLM engine adapter
+- [ ] Voice input: record or attach audio in the chat; on-device speech-to-text (whisper.cpp) so the model understands voice recordings, plus an OpenAI-compatible `/v1/audio/transcriptions`
 - [ ] v2.0: Mesh LLM, inference spread across several phones on the same network
+- [ ] v3.0: On-device AI agent, an Android agent system modelled on [PalmClaw](https://github.com/ModalityDance/PalmClaw)'s design and written for Lighthouse (PalmClaw is AGPL-3.0, so its ideas are reused, not its code):
+  - [ ] Agent loop on the phone's own model: tool calls through the local OpenAI-compatible server, no cloud API needed
+  - [ ] Typed device tools (files, calendar, contacts, notifications, device info) behind Android permissions, a per-action user confirmation and a workspace boundary
+  - [ ] Skills as `SKILL.md` files the agent loads when a task needs them
+  - [ ] Persistent sessions and memory across conversations
+  - [ ] Scheduled tasks (cron, heartbeat) that run in the background
+  - [ ] MCP client for external tool servers
+- [ ] v4.0: Voice conversation: talk to the model and hear it answer, hands-free, in many languages (spoken language detected automatically; speech recognition and text-to-speech on the phone)
 
 ---
 
