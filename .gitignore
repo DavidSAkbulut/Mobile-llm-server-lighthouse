@@ -46,7 +46,7 @@ Thumbs.db
 *.bin
 *.safetensors
 *.ggml
-models/
+/models/
 
 # Logs
 *.log

@@ -1,0 +1,400 @@
+package com.januam.localllm.models
+
+import android.app.ActivityManager
+import android.content.Context
+import android.net.Uri
+import android.os.StatFs
+import android.provider.OpenableColumns
+import android.util.Log
+import com.januam.localllm.feature.models.ModelItem
+import com.januam.localllm.feature.models.ModelsActions
+import com.januam.localllm.feature.models.ModelsUiState
+import com.januam.localllm.inference.InferenceEngine
+import com.januam.localllm.inference.ModelLoadConfig
+import com.januam.localllm.inference.ModelLoadResult
+import com.januam.localllm.model.ModelControl
+import com.januam.localllm.model.ModelDescriptor
+import com.januam.localllm.model.ModelFormat
+import com.januam.localllm.model.ModelNotFoundException
+import com.januam.localllm.model.ModelRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.net.URLDecoder
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
+
+/**
+ * Owns the GGUF files in [modelsDir]: download (resumable), import, load into the engine,
+ * unload, delete. Also the server's view of the models ([ModelRepository]) and its admin
+ * load/unload hook ([ModelControl]).
+ */
+class ModelManager(
+    private val context: Context,
+    private val modelsDir: File,
+    private val engine: InferenceEngine,
+    private val scope: CoroutineScope,
+) : ModelRepository, ModelControl, ModelsActions {
+
+    private data class Transfer(val id: String, val name: String, val done: Long, val total: Long)
+
+    private val prefs = context.getSharedPreferences("models", Context.MODE_PRIVATE)
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    private val files = MutableStateFlow(scanFiles())
+    private val transfers = MutableStateFlow<Map<String, Transfer>>(emptyMap())
+    private val loadingId = MutableStateFlow<String?>(null)
+    private val loadedId = MutableStateFlow<String?>(null)
+    private val message = MutableStateFlow<String?>(null)
+
+    private val jobs = ConcurrentHashMap<String, Job>()
+    private val userCancelled = ConcurrentHashMap.newKeySet<String>()
+    private val loadMutex = Mutex()
+
+    val state: StateFlow<ModelsUiState> =
+        combine(files, transfers, loadingId, loadedId, message) { files, transfers, loading, loaded, msg ->
+            buildState(files, transfers, loading, loaded, msg)
+        }.stateIn(scope, SharingStarted.Eagerly, ModelsUiState())
+
+    // ---- ModelsActions (UI) -------------------------------------------------------------
+
+    override fun requestDownload(id: String) {
+        val entry = ModelCatalog.byId(id) ?: return
+        startDownload(entry.id, entry.name, entry.url, entry.fileName, entry.sizeBytes)
+    }
+
+    override fun requestDownloadUrl(url: String) {
+        val link = url.trim().replace("/blob/", "/resolve/")
+        val fileName = link.substringBefore('?').substringAfterLast('/').let { URLDecoder.decode(it, "UTF-8") }
+        when {
+            !link.startsWith("https://") -> message.value = "Use an https:// link to a .gguf file."
+            !fileName.endsWith(".gguf", ignoreCase = true) -> message.value = "The link must point to a .gguf file."
+            else -> {
+                val id = fileName.substringBeforeLast('.')
+                startDownload(id, id, link, fileName, expectedBytes = -1)
+            }
+        }
+    }
+
+    override fun cancelDownload(id: String) {
+        userCancelled += id
+        jobs[id]?.cancel()
+    }
+
+    override fun requestLoad(id: String) {
+        scope.launch { doLoad(id).onFailure { message.value = it.message } }
+    }
+
+    override fun requestUnload(id: String) {
+        scope.launch { unloadModel(id).onFailure { message.value = it.message } }
+    }
+
+    override fun requestDelete(id: String) {
+        scope.launch {
+            if (loadedId.value == id) unloadModel(id)
+            withContext(Dispatchers.IO) { fileFor(id)?.delete() }
+            if (prefs.getString(KEY_LAST_LOADED, null) == id) prefs.edit().remove(KEY_LAST_LOADED).apply()
+            refreshFiles()
+        }
+    }
+
+    override fun dismissMessage() {
+        message.value = null
+    }
+
+    /** Copies a user-picked .gguf (Storage Access Framework) into the models folder. */
+    fun importFrom(uri: Uri) {
+        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) to c.getLong(1) else null }
+        val (fileName, size) = name ?: (uri.lastPathSegment.orEmpty() to -1L)
+        if (!fileName.endsWith(".gguf", ignoreCase = true)) {
+            message.value = "Pick a .gguf model file."
+            return
+        }
+        val id = fileName.substringBeforeLast('.')
+        if (!hasSpaceFor(size)) return
+        runTransfer(id, id, fileName, size) { part, onProgress ->
+            val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open the file")
+            input.use { copy(it, FileOutputStream(part), 0, onProgress) }
+        }
+    }
+
+    // ---- ModelControl (server admin API) ------------------------------------------------
+
+    override suspend fun load(id: String): Result<Unit> = doLoad(id)
+
+    override suspend fun unload(id: String): Result<Unit> = unloadModel(id)
+
+    // ---- ModelRepository (server /v1/models, /admin/v1/models) ---------------------------
+
+    override suspend fun listModels(): List<ModelDescriptor> {
+        val loaded = loadedId.value
+        return files.value.map { f ->
+            val id = f.nameWithoutExtension
+            val entry = ModelCatalog.byId(id)
+            ModelDescriptor(
+                id = id,
+                name = entry?.name ?: id,
+                repository = entry?.repo ?: "local",
+                filename = f.name,
+                format = ModelFormat.GGUF,
+                engineId = engine.engineId,
+                quantization = QUANT.find(id)?.value?.uppercase(),
+                fileSizeBytes = f.length(),
+                contextLength = CONTEXT_LENGTH,
+                license = entry?.license,
+                downloaded = true,
+                loaded = id == loaded,
+                apiEnabled = id == loaded,
+            )
+        }
+    }
+
+    override suspend fun getModel(id: String): ModelDescriptor? = listModels().firstOrNull { it.id == id }
+
+    /** Loads the model that was loaded last time, so a restart brings the server back as it was. */
+    suspend fun restoreLastLoaded() {
+        val id = prefs.getString(KEY_LAST_LOADED, null) ?: return
+        if (loadedId.value == null && fileFor(id) != null) doLoad(id)
+    }
+
+    // ---- internals ----------------------------------------------------------------------
+
+    private suspend fun doLoad(id: String): Result<Unit> = loadMutex.withLock {
+        val file = fileFor(id) ?: return Result.failure(ModelNotFoundException(id))
+        if (loadedId.value == id) return Result.success(Unit)
+
+        val memory = ActivityManager.MemoryInfo().also {
+            context.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
+        }
+        // llama.cpp memory-maps the weights; above ~60% of RAM the system kills the app instead.
+        if (file.length() > memory.totalMem * 0.6) {
+            return Result.failure(
+                IllegalStateException("${file.name} (${gb(file.length())}) is too large for this phone's ${gb(memory.totalMem)} RAM.")
+            )
+        }
+
+        loadingId.value = id
+        try {
+            val result = engine.loadModel(
+                ModelLoadConfig(
+                    modelId = id,
+                    modelPath = file.absolutePath,
+                    contextLength = CONTEXT_LENGTH,
+                    gpuLayers = 0,
+                    threads = threadCount(),
+                )
+            )
+            return when (result) {
+                ModelLoadResult.Success -> {
+                    loadedId.value = id
+                    prefs.edit().putString(KEY_LAST_LOADED, id).apply()
+                    Result.success(Unit)
+                }
+                is ModelLoadResult.Error -> {
+                    loadedId.value = engine.getStatus().loadedModelId
+                    Result.failure(IllegalStateException(result.message))
+                }
+            }
+        } finally {
+            loadingId.value = null
+        }
+    }
+
+    private suspend fun unloadModel(id: String): Result<Unit> = loadMutex.withLock {
+        if (loadedId.value != id) return Result.failure(IllegalStateException("$id is not loaded"))
+        engine.unloadModel(id)
+        loadedId.value = null
+        prefs.edit().remove(KEY_LAST_LOADED).apply()
+        Result.success(Unit)
+    }
+
+    private fun startDownload(id: String, name: String, url: String, fileName: String, expectedBytes: Long) {
+        if (fileFor(id) != null) {
+            message.value = "$name is already on this phone."
+            return
+        }
+        val partial = File(modelsDir, "$fileName.part").length()
+        if (!hasSpaceFor(expectedBytes - partial)) return
+
+        runTransfer(id, name, fileName, expectedBytes) { part, onProgress ->
+            var have = part.length()
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "LLM-Mobile-Lighthouse")
+                .apply { if (have > 0) header("Range", "bytes=$have-") }
+                .build()
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("HTTP ${response.code}")
+                if (response.code != 206) have = 0 // server ignored the range: start over
+                val body = response.body ?: error("Empty response")
+                val total = if (body.contentLength() >= 0) have + body.contentLength() else expectedBytes
+                body.byteStream().use { copy(it, FileOutputStream(part, have > 0), have, onProgress, total) }
+            }
+        }
+    }
+
+    /** Streams into "<file>.part", checks the GGUF magic, then renames into place. */
+    private fun runTransfer(
+        id: String,
+        name: String,
+        fileName: String,
+        total: Long,
+        write: suspend (part: File, onProgress: (done: Long, total: Long) -> Unit) -> Unit,
+    ) {
+        if (jobs[id]?.isActive == true) return
+        val part = File(modelsDir, "$fileName.part")
+        transfers.update { it + (id to Transfer(id, name, part.length(), total)) }
+        jobs[id] = scope.launch(Dispatchers.IO) {
+            try {
+                write(part) { done, t -> transfers.update { it + (id to Transfer(id, name, done, t)) } }
+                val magic = part.inputStream().use { s -> ByteArray(4).also { s.read(it) } }
+                if (!magic.contentEquals("GGUF".toByteArray())) {
+                    part.delete()
+                    error("not a GGUF model file")
+                }
+                if (!part.renameTo(File(modelsDir, fileName))) error("could not save the file")
+                refreshFiles()
+            } catch (e: CancellationException) {
+                if (userCancelled.remove(id)) part.delete()
+                throw e
+            } catch (e: Throwable) {
+                Log.w(TAG, "Transfer of $fileName failed", e)
+                message.value = "$name: ${e.message ?: "failed"}. Try again to resume."
+            } finally {
+                transfers.update { it - id }
+                jobs.remove(id)
+            }
+        }
+    }
+
+    private suspend fun copy(
+        input: InputStream,
+        output: FileOutputStream,
+        startAt: Long,
+        onProgress: (Long, Long) -> Unit,
+        total: Long = -1,
+    ) {
+        output.use { out ->
+            val buffer = ByteArray(256 * 1024)
+            var done = startAt
+            var lastReport = 0L
+            while (true) {
+                coroutineContext.ensureActive()
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                done += n
+                val now = System.currentTimeMillis()
+                if (now - lastReport > 250) {
+                    lastReport = now
+                    onProgress(done, total)
+                }
+            }
+            onProgress(done, total)
+        }
+    }
+
+    private fun hasSpaceFor(bytes: Long): Boolean {
+        val free = StatFs(modelsDir.path).availableBytes
+        if (bytes > 0 && bytes + SPACE_MARGIN > free) {
+            message.value = "Not enough storage: needs ${gb(bytes)}, ${gb(free)} free."
+            return false
+        }
+        return true
+    }
+
+    private fun buildState(
+        files: List<File>,
+        transfers: Map<String, Transfer>,
+        loading: String?,
+        loaded: String?,
+        msg: String?,
+    ): ModelsUiState {
+        val installedIds = files.map { it.nameWithoutExtension }.toSet()
+        val onDevice = files.map { f ->
+            val id = f.nameWithoutExtension
+            val entry = ModelCatalog.byId(id)
+            ModelItem(
+                id = id,
+                name = entry?.name ?: id,
+                subtitle = listOfNotNull(entry?.publisher, QUANT.find(id)?.value?.uppercase()).joinToString(" · ").ifEmpty { f.name },
+                sizeBytes = f.length(),
+                status = when (id) {
+                    loaded -> ModelItem.Status.Loaded
+                    loading -> ModelItem.Status.Loading
+                    else -> ModelItem.Status.Installed
+                },
+            )
+        } + transfers.values.filter { it.id !in installedIds && ModelCatalog.byId(it.id) == null }.map { t ->
+            ModelItem(
+                id = t.id, name = t.name, subtitle = "Adding…", sizeBytes = t.total,
+                status = ModelItem.Status.Downloading, progress = t.progressOrNull(),
+            )
+        }
+        val catalog = ModelCatalog.models.filter { it.id !in installedIds }.map { m ->
+            val t = transfers[m.id]
+            ModelItem(
+                id = m.id,
+                name = m.name,
+                subtitle = "${m.publisher} · ${m.license}",
+                sizeBytes = m.sizeBytes,
+                description = m.description,
+                recommended = m.recommended,
+                status = if (t != null) ModelItem.Status.Downloading else ModelItem.Status.Available,
+                progress = t?.progressOrNull(),
+            )
+        }
+        return ModelsUiState(
+            onDevice = onDevice,
+            catalog = catalog,
+            freeBytes = StatFs(modelsDir.path).availableBytes,
+            message = msg,
+        )
+    }
+
+    private fun Transfer.progressOrNull(): Float? = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null
+
+    private fun refreshFiles() {
+        files.value = scanFiles()
+    }
+
+    private fun scanFiles(): List<File> =
+        modelsDir.listFiles { f -> f.isFile && f.name.endsWith(".gguf", ignoreCase = true) }.orEmpty().sortedBy { it.name.lowercase() }
+
+    private fun fileFor(id: String): File? = files.value.firstOrNull { it.nameWithoutExtension == id }
+
+    private fun threadCount(): Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+
+    private fun gb(bytes: Long) = if (bytes >= 1L shl 30) "%.1f GB".format(bytes / (1L shl 30).toDouble()) else "${bytes shr 20} MB"
+
+    private companion object {
+        const val TAG = "ModelManager"
+        const val KEY_LAST_LOADED = "last_loaded"
+        const val CONTEXT_LENGTH = 4096
+        const val SPACE_MARGIN = 200L * 1024 * 1024
+        val QUANT = Regex("""(?i)(?:IQ|Q)\d(?:_[A-Z0-9]+)*|BF16|F16|F32""")
+    }
+}
