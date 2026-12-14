@@ -1,0 +1,67 @@
+import { useCallback, useEffect, useState } from 'react';
+
+export interface Message {
+  role: 'user' | 'assistant';
+  content: string;
+  error?: boolean;
+}
+
+export interface Chat {
+  id: string;
+  title: string;
+  messages: Message[];
+  updatedAt: number;
+}
+
+const STORAGE_KEY = 'lighthouse.chats';
+
+function load(): Chat[] {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+}
+
+// crypto.randomUUID only exists in secure contexts; phones on the LAN are plain http://.
+function newId(): string {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+
+function titleFrom(messages: Message[]): string {
+  const first = messages.find((m) => m.role === 'user')?.content.trim() ?? '';
+  return first ? first.slice(0, 48) : 'New chat';
+}
+
+/** Conversations live in the browser (localStorage), like Open WebUI's local mode. */
+export function useChats() {
+  const [chats, setChats] = useState<Chat[]>(load);
+  const [activeId, setActiveId] = useState<string | null>(() => load()[0]?.id ?? null);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
+  }, [chats]);
+
+  const newChat = useCallback(() => setActiveId(null), []);
+
+  const deleteChat = useCallback((id: string) => {
+    setChats((cs) => cs.filter((c) => c.id !== id));
+    setActiveId((current) => (current === id ? null : current));
+  }, []);
+
+  /** Updates a chat's messages, creating the chat on first use. Returns the chat id. */
+  const updateMessages = useCallback((id: string | null, fn: (messages: Message[]) => Message[]): string => {
+    const chatId = id ?? newId();
+    setChats((cs) => {
+      const existing = cs.find((c) => c.id === chatId);
+      const messages = fn(existing?.messages ?? []);
+      const updated: Chat = { id: chatId, title: titleFrom(messages), messages, updatedAt: Date.now() };
+      return [updated, ...cs.filter((c) => c.id !== chatId)];
+    });
+    if (id === null) setActiveId(chatId);
+    return chatId;
+  }, []);
+
+  const active = chats.find((c) => c.id === activeId) ?? null;
+  return { chats, active, activeId, setActiveId, newChat, deleteChat, updateMessages };
+}

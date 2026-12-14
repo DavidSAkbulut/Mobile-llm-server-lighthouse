@@ -134,6 +134,27 @@ curl http://192.168.1.x:8080/v1/chat/completions \
 
 ---
 
+## Development
+
+Requirements: JDK 17+, Node.js 20+, Android SDK + NDK (for the APK only).
+
+```bash
+# llama.cpp lives in a submodule. On Windows pass core.longpaths, its web UI has very long paths.
+git -c core.longpaths=true submodule update --init --depth 1
+
+# API server + WebGUI on the desktop JVM with a demo engine — no phone needed
+./gradlew :server:runDev                        # http://localhost:8080
+LIGHTHOUSE_API_KEY=secret ./gradlew :server:runDev   # require a Bearer key
+
+# WebGUI with hot reload, proxied to the server above
+cd webgui && npm install && npm run dev         # http://localhost:5173
+```
+
+The WebGUI is built by Vite during the `:server` build and packaged as classpath resources,
+so the phone serves it from the same port as the API.
+
+---
+
 ## Roadmap
 
 - [x] Architecture design

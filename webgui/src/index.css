@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-lh-bg text-lh-text font-sans antialiased;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-lh-border rounded-full;
+}
+
+.markdown {
+  @apply text-[15px] leading-7 break-words;
+}
+.markdown p {
+  @apply my-2;
+}
+.markdown a {
+  @apply text-lh-accent underline;
+}
+.markdown ul {
+  @apply list-disc pl-6 my-2;
+}
+.markdown ol {
+  @apply list-decimal pl-6 my-2;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  @apply font-semibold mt-4 mb-2;
+}
+.markdown :not(pre) > code {
+  @apply font-mono text-[13px] bg-lh-elevated px-1.5 py-0.5 rounded;
+}
+.markdown pre {
+  @apply my-3 rounded-lg border border-lh-border bg-lh-input overflow-x-auto;
+}
+.markdown pre code {
+  @apply block p-4 font-mono text-[13px] leading-6;
+}
+.markdown table {
+  @apply my-3 border-collapse text-sm;
+}
+.markdown th,
+.markdown td {
+  @apply border border-lh-border px-3 py-1.5;
+}
+.markdown blockquote {
+  @apply border-l-2 border-lh-accent pl-3 text-lh-muted;
+}

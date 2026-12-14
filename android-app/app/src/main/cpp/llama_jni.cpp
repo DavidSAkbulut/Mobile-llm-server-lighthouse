@@ -1,208 +1,222 @@
 #include <jni.h>
 #include <android/log.h>
-#include <string>
-#include <vector>
 #include <atomic>
-#include <unordered_map>
 #include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 #include "llama.h"
-#include "llama-cpp.h"
 
 #define LOG_TAG "LlamaJNI"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
-// Active generation contexts keyed by requestId
-struct GenerationContext {
-    llama_model* model = nullptr;
-    llama_context* ctx = nullptr;
-    std::atomic<bool> cancelled{false};
-};
-
-static std::unordered_map<std::string, llama_model*> g_models;
-static std::unordered_map<std::string, GenerationContext*> g_active;
+static std::unordered_map<std::string, std::atomic<bool>*> g_cancel_flags;
 static std::mutex g_mutex;
+static std::once_flag g_backend_once;
+
+static std::string jstring_to_std(JNIEnv* env, jstring s) {
+    const char* chars = env->GetStringUTFChars(s, nullptr);
+    std::string out(chars);
+    env->ReleaseStringUTFChars(s, chars);
+    return out;
+}
+
+// Length of the longest prefix of `s` that ends on a complete UTF-8 code point.
+// Token pieces can split multi-byte characters (Turkish letters, emoji), so we hold
+// back the incomplete tail until the next piece arrives.
+static size_t complete_utf8_prefix(const std::string& s) {
+    size_t i = s.size();
+    size_t back = 0;
+    while (i > 0 && back < 4) {
+        unsigned char c = static_cast<unsigned char>(s[i - 1]);
+        if ((c & 0xC0) != 0x80) {
+            size_t need = (c & 0x80) == 0 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : 4;
+            return (back + 1 >= need) ? s.size() : i - 1;
+        }
+        --i;
+        ++back;
+    }
+    return s.size();
+}
+
+static std::string format_chat(const llama_model* model,
+                               const std::vector<std::string>& roles,
+                               const std::vector<std::string>& contents) {
+    std::vector<llama_chat_message> msgs;
+    size_t total = 0;
+    for (size_t i = 0; i < roles.size(); ++i) {
+        msgs.push_back({roles[i].c_str(), contents[i].c_str()});
+        total += contents[i].size();
+    }
+
+    // Model's own template from GGUF metadata; ChatML when the model ships none.
+    const char* tmpl = llama_model_chat_template(model, nullptr);
+    if (tmpl == nullptr) tmpl = "chatml";
+
+    std::vector<char> buf(total * 2 + 256);
+    int32_t n = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, buf.data(), (int32_t)buf.size());
+    if (n > (int32_t)buf.size()) {
+        buf.resize(n);
+        n = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, buf.data(), (int32_t)buf.size());
+    }
+    if (n < 0) {
+        LOGE("Chat template not supported, falling back to ChatML");
+        n = llama_chat_apply_template("chatml", msgs.data(), msgs.size(), true, buf.data(), (int32_t)buf.size());
+    }
+    return n > 0 ? std::string(buf.data(), n) : std::string();
+}
 
 extern "C" {
 
-// ─── Model loading ────────────────────────────────────────────────────────────
-
 JNIEXPORT jlong JNICALL
 Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeLoadModel(
-        JNIEnv* env, jobject /*obj*/,
-        jstring modelPath, jint contextLength, jint gpuLayers, jint threads)
-{
-    llama_backend_init();
+        JNIEnv* env, jobject, jstring modelPath, jint /*contextLength*/, jint gpuLayers, jint /*threads*/) {
+    std::call_once(g_backend_once, [] { llama_backend_init(); });
 
-    const char* path = env->GetStringUTFChars(modelPath, nullptr);
-
+    std::string path = jstring_to_std(env, modelPath);
     llama_model_params mparams = llama_model_default_params();
     mparams.n_gpu_layers = gpuLayers;
 
-    llama_model* model = llama_model_load_from_file(path, mparams);
-    env->ReleaseStringUTFChars(modelPath, path);
-
+    llama_model* model = llama_model_load_from_file(path.c_str(), mparams);
     if (!model) {
-        LOGE("Failed to load model");
+        LOGE("Failed to load model: %s", path.c_str());
         return 0L;
     }
-
-    LOGI("Model loaded: n_params=%lld", (long long)llama_model_n_params(model));
+    LOGI("Model loaded: n_params=%llu", (unsigned long long)llama_model_n_params(model));
     return reinterpret_cast<jlong>(model);
 }
 
 JNIEXPORT void JNICALL
 Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeUnloadModel(
-        JNIEnv* /*env*/, jobject /*obj*/, jlong modelHandle)
-{
+        JNIEnv*, jobject, jlong modelHandle) {
     auto* model = reinterpret_cast<llama_model*>(modelHandle);
-    if (model) {
-        llama_model_free(model);
-        LOGI("Model unloaded");
-    }
+    if (model) llama_model_free(model);
 }
 
-// ─── Generation ───────────────────────────────────────────────────────────────
-
-// Callback interface (called from Kotlin via JNI)
-// tokenCallback(String token) → returns false to cancel
+// Blocks the calling thread until generation ends. Tokens are delivered as UTF-8 bytes
+// through callback.onToken([B)Z; returning false stops generation.
 JNIEXPORT void JNICALL
 Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeGenerate(
-        JNIEnv* env, jobject /*obj*/,
-        jlong modelHandle,
-        jstring requestId,
-        jstring prompt,
-        jint contextLength,
-        jint threads,
-        jfloat temperature,
-        jfloat topP,
-        jint maxTokens,
-        jobject callback)   // LlamaCppJni.TokenCallback
-{
+        JNIEnv* env, jobject,
+        jlong modelHandle, jstring requestId,
+        jobjectArray roles, jobjectArray contents,
+        jint contextLength, jint threads,
+        jfloat temperature, jfloat topP, jint maxTokens,
+        jobject callback) {
     auto* model = reinterpret_cast<llama_model*>(modelHandle);
-    if (!model) {
-        LOGE("nativeGenerate: null model handle");
-        return;
+    jclass cbClass = env->GetObjectClass(callback);
+    jmethodID onToken = env->GetMethodID(cbClass, "onToken", "([B)Z");
+    jmethodID onDone = env->GetMethodID(cbClass, "onDone", "(II)V");
+    jmethodID onError = env->GetMethodID(cbClass, "onError", "(Ljava/lang/String;)V");
+
+    auto fail = [&](const char* msg) {
+        LOGE("%s", msg);
+        jstring jmsg = env->NewStringUTF(msg);
+        env->CallVoidMethod(callback, onError, jmsg);
+        env->DeleteLocalRef(jmsg);
+    };
+
+    if (!model) { fail("No model loaded"); return; }
+
+    std::string req = jstring_to_std(env, requestId);
+    std::vector<std::string> roleVec, contentVec;
+    jsize n_msgs = env->GetArrayLength(roles);
+    for (jsize i = 0; i < n_msgs; ++i) {
+        auto r = (jstring)env->GetObjectArrayElement(roles, i);
+        auto c = (jstring)env->GetObjectArrayElement(contents, i);
+        roleVec.push_back(jstring_to_std(env, r));
+        contentVec.push_back(jstring_to_std(env, c));
+        env->DeleteLocalRef(r);
+        env->DeleteLocalRef(c);
     }
 
-    const char* reqId = env->GetStringUTFChars(requestId, nullptr);
-    const char* promptStr = env->GetStringUTFChars(prompt, nullptr);
-    std::string req(reqId), pmt(promptStr);
-    env->ReleaseStringUTFChars(requestId, reqId);
-    env->ReleaseStringUTFChars(prompt, promptStr);
+    std::string prompt = format_chat(model, roleVec, contentVec);
+    if (prompt.empty()) { fail("Failed to apply chat template"); return; }
+
+    const llama_vocab* vocab = llama_model_get_vocab(model);
+    int n_prompt = -llama_tokenize(vocab, prompt.c_str(), (int32_t)prompt.size(), nullptr, 0, true, true);
+    std::vector<llama_token> tokens(n_prompt);
+    if (llama_tokenize(vocab, prompt.c_str(), (int32_t)prompt.size(), tokens.data(), n_prompt, true, true) < 0) {
+        fail("Tokenization failed");
+        return;
+    }
+    if (n_prompt >= contextLength) { fail("Prompt is longer than the context window"); return; }
 
     llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = static_cast<uint32_t>(contextLength);
+    cparams.n_ctx = (uint32_t)contextLength;
+    cparams.n_batch = (uint32_t)n_prompt;
     cparams.n_threads = threads > 0 ? threads : 4;
     cparams.n_threads_batch = cparams.n_threads;
 
-    llama_context* ctx = llama_new_context_with_model(model, cparams);
-    if (!ctx) {
-        LOGE("Failed to create context for request %s", req.c_str());
-        return;
-    }
+    llama_context* ctx = llama_init_from_model(model, cparams);
+    if (!ctx) { fail("Failed to create llama context"); return; }
 
-    // Register active context for cancellation
-    auto* gctx = new GenerationContext{model, ctx, false};
+    std::atomic<bool> cancelled{false};
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        g_active[req] = gctx;
+        g_cancel_flags[req] = &cancelled;
     }
 
-    // Tokenize prompt
-    const llama_vocab* vocab = llama_model_get_vocab(model);
-    std::vector<llama_token> tokens(pmt.size() + 64);
-    int n_tokens = llama_tokenize(vocab, pmt.c_str(), (int)pmt.size(),
-                                   tokens.data(), (int)tokens.size(), true, true);
-    if (n_tokens < 0) {
-        LOGE("Tokenization failed");
-        goto cleanup;
-    }
-    tokens.resize(n_tokens);
+    llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(topP, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
+    llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
-    {
-        // Fill context batch
-        llama_batch batch = llama_batch_get_one(tokens.data(), (int)tokens.size());
-        if (llama_decode(ctx, batch) != 0) {
-            LOGE("llama_decode failed on prompt");
-            goto cleanup;
+    int n_generated = 0;
+    std::string pending;
+    bool ok = llama_decode(ctx, llama_batch_get_one(tokens.data(), n_prompt)) == 0;
+    if (!ok) fail("llama_decode failed on prompt");
+
+    while (ok && n_generated < maxTokens && n_prompt + n_generated < contextLength && !cancelled.load()) {
+        llama_token token = llama_sampler_sample(sampler, ctx, -1);
+        if (llama_vocab_is_eog(vocab, token)) break;
+
+        char piece[256];
+        int len = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+        if (len > 0) pending.append(piece, len);
+
+        size_t ready = complete_utf8_prefix(pending);
+        if (ready > 0) {
+            jbyteArray bytes = env->NewByteArray((jsize)ready);
+            env->SetByteArrayRegion(bytes, 0, (jsize)ready, reinterpret_cast<const jbyte*>(pending.data()));
+            jboolean keepGoing = env->CallBooleanMethod(callback, onToken, bytes);
+            env->DeleteLocalRef(bytes);
+            pending.erase(0, ready);
+            if (!keepGoing) break;
         }
 
-        // Look up callback method
-        jclass cbClass = env->GetObjectClass(callback);
-        jmethodID onTokenId = env->GetMethodID(cbClass, "onToken", "(Ljava/lang/String;)Z");
-        jmethodID onDoneId  = env->GetMethodID(cbClass, "onDone", "(II)V");
-
-        llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
-        llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
-        llama_sampler_chain_add(sampler, llama_sampler_init_top_p(topP, 1));
-        llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
-
-        int n_generated = 0;
-        while (n_generated < maxTokens && !gctx->cancelled.load()) {
-            llama_token token = llama_sampler_sample(sampler, ctx, -1);
-            llama_sampler_accept(sampler, token);
-
-            if (llama_token_is_eog(vocab, token)) break;
-
-            // Decode token to string
-            char buf[256] = {};
-            int len = llama_token_to_piece(vocab, token, buf, sizeof(buf), 0, true);
-            if (len > 0) {
-                buf[len] = '\0';
-                jstring jToken = env->NewStringUTF(buf);
-                jboolean cont = env->CallBooleanMethod(callback, onTokenId, jToken);
-                env->DeleteLocalRef(jToken);
-                if (!cont) break;
-            }
-
-            llama_token arr[1] = {token};
-            llama_batch next = llama_batch_get_one(arr, 1);
-            if (llama_decode(ctx, next) != 0) {
-                LOGE("llama_decode failed on token %d", n_generated);
-                break;
-            }
-            ++n_generated;
+        ++n_generated;
+        if (llama_decode(ctx, llama_batch_get_one(&token, 1)) != 0) {
+            fail("llama_decode failed during generation");
+            ok = false;
         }
-
-        llama_sampler_free(sampler);
-        env->CallVoidMethod(callback, onDoneId,
-                            (jint)tokens.size(), (jint)n_generated);
     }
 
-cleanup:
+    llama_sampler_free(sampler);
     llama_free(ctx);
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        g_active.erase(req);
+        g_cancel_flags.erase(req);
     }
-    delete gctx;
+    if (ok) env->CallVoidMethod(callback, onDone, (jint)n_prompt, (jint)n_generated);
 }
 
 JNIEXPORT void JNICALL
 Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeCancel(
-        JNIEnv* env, jobject /*obj*/, jstring requestId)
-{
-    const char* reqId = env->GetStringUTFChars(requestId, nullptr);
-    std::string req(reqId);
-    env->ReleaseStringUTFChars(requestId, reqId);
-
+        JNIEnv* env, jobject, jstring requestId) {
+    std::string req = jstring_to_std(env, requestId);
     std::lock_guard<std::mutex> lock(g_mutex);
-    auto it = g_active.find(req);
-    if (it != g_active.end()) {
-        it->second->cancelled.store(true);
-        LOGI("Cancelled request: %s", req.c_str());
-    }
+    auto it = g_cancel_flags.find(req);
+    if (it != g_cancel_flags.end()) it->second->store(true);
 }
 
 JNIEXPORT jlong JNICALL
 Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeModelMemoryBytes(
-        JNIEnv* /*env*/, jobject /*obj*/, jlong modelHandle)
-{
+        JNIEnv*, jobject, jlong modelHandle) {
     auto* model = reinterpret_cast<llama_model*>(modelHandle);
-    if (!model) return 0L;
-    return static_cast<jlong>(llama_model_size(model));
+    return model ? (jlong)llama_model_size(model) : 0L;
 }
 
 } // extern "C"

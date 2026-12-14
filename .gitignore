@@ -41,9 +41,6 @@ Thumbs.db
 *.ipr
 .idea/
 
-# Gradle wrapper JARs (keep the wrapper properties)
-gradle/wrapper/gradle-wrapper.jar
-
 # Model files (never commit LLM weights)
 *.gguf
 *.bin

@@ -1,22 +1,22 @@
 {
-  "name": "android-local-llm-webgui",
+  "name": "llm-mobile-lighthouse-webgui",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview",
-    "lint": "eslint . --ext ts,tsx"
+    "preview": "vite preview"
   },
   "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0",
-    "react-markdown": "^9.0.1",
-    "remark-gfm": "^4.0.0",
+    "clsx": "^2.1.1",
     "highlight.js": "^11.10.0",
     "lucide-react": "^0.469.0",
-    "clsx": "^2.1.1"
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^9.0.1",
+    "react-router-dom": "^6.28.0",
+    "remark-gfm": "^4.0.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.18",

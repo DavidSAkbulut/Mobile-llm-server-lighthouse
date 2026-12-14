@@ -15,10 +15,12 @@ internal object LlamaCppJni {
 
     external fun nativeUnloadModel(modelHandle: Long)
 
+    /** Blocks until generation finishes; exactly one of onDone / onError is called. */
     external fun nativeGenerate(
         modelHandle: Long,
         requestId: String,
-        prompt: String,
+        roles: Array<String>,
+        contents: Array<String>,
         contextLength: Int,
         threads: Int,
         temperature: Float,
@@ -32,10 +34,11 @@ internal object LlamaCppJni {
     external fun nativeModelMemoryBytes(modelHandle: Long): Long
 
     interface TokenCallback {
-        /** Called for each decoded token. Return false to stop generation. */
-        fun onToken(token: String): Boolean
+        /** UTF-8 bytes that always end on a complete code point. Return false to stop. */
+        fun onToken(utf8: ByteArray): Boolean
 
-        /** Called once generation finishes. promptTokens and completionTokens are best-effort. */
         fun onDone(promptTokens: Int, completionTokens: Int)
+
+        fun onError(message: String)
     }
 }

@@ -1,40 +1,108 @@
-// API client — connects the React WebGUI to the Android LLM server.
-// Base URL is injected at runtime from the server config (served as window.__SERVER_CONFIG__).
+// API client for the LLM-Mobile-Lighthouse server. The WebGUI is served by the same Ktor
+// server it talks to, so requests are same-origin; `npm run dev` proxies them (vite.config.ts).
 
-export interface ServerConfig {
-  baseUrl: string;
-  apiKey: string;
+export interface ModelDescriptor {
+  id: string;
+  name: string;
+  repository: string;
+  filename: string;
+  format: 'GGUF' | 'MLC' | 'EXECUTORCH';
+  engineId: string;
+  quantization?: string;
+  fileSizeBytes?: number;
+  contextLength?: number;
+  license?: string;
+  downloaded: boolean;
+  loaded: boolean;
+  apiEnabled: boolean;
+}
+
+export interface EngineStatus {
+  engineId: string;
+  isReady: boolean;
+  loadedModelId?: string;
+  memoryUsageBytes: number;
+}
+
+export interface AdminStatus {
+  name: string;
+  urls: string[];
+  uptimeSeconds: number;
+  queueSize: number;
+  activeRequests: string[];
+  engines: EngineStatus[];
+}
+
+export interface ChatTurn {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+const API_KEY_STORAGE = 'lighthouse.apiKey';
+
+export function getApiKey(): string {
+  return localStorage.getItem(API_KEY_STORAGE) ?? '';
+}
+
+export function setApiKey(key: string) {
+  if (key) localStorage.setItem(API_KEY_STORAGE, key);
+  else localStorage.removeItem(API_KEY_STORAGE);
 }
 
 export function getBaseUrl(): string {
-  if (typeof window !== 'undefined' && (window as any).__SERVER_CONFIG__) {
-    return (window as any).__SERVER_CONFIG__.baseUrl;
-  }
-  // Dev fallback
-  return 'http://localhost:8080';
+  return (window as { __SERVER_CONFIG__?: { baseUrl: string } }).__SERVER_CONFIG__?.baseUrl ?? '';
 }
 
-export async function fetchModels() {
-  const res = await fetch(`${getBaseUrl()}/v1/models`);
+function headers(json = false): Record<string, string> {
+  const h: Record<string, string> = {};
+  if (json) h['Content-Type'] = 'application/json';
+  const key = getApiKey();
+  if (key) h.Authorization = `Bearer ${key}`;
+  return h;
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  if (res.status === 401) return new ApiError(401, 'API key required — set it in the sidebar.');
+  let message = `HTTP ${res.status}`;
+  try {
+    const body = await res.json();
+    message = body?.error?.message ?? message;
+  } catch {
+    // non-JSON error body
+  }
+  return new ApiError(res.status, message);
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(getBaseUrl() + path, { headers: headers() });
+  if (!res.ok) throw await toError(res);
   return res.json();
 }
 
+export const fetchModels = () => getJson<{ data: { id: string }[] }>('/v1/models').then((r) => r.data.map((m) => m.id));
+export const fetchStatus = () => getJson<AdminStatus>('/admin/v1/status');
+export const fetchAdminModels = () => getJson<ModelDescriptor[]>('/admin/v1/models');
+
+/** Yields content deltas from an OpenAI-style SSE stream. */
 export async function* streamChatCompletion(params: {
   model: string;
-  messages: { role: string; content: string }[];
+  messages: ChatTurn[];
   temperature?: number;
-  apiKey?: string;
-}) {
+  signal?: AbortSignal;
+}): AsyncGenerator<string> {
   const res = await fetch(`${getBaseUrl()}/v1/chat/completions`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${params.apiKey ?? 'local'}`,
-    },
-    body: JSON.stringify({ ...params, stream: true }),
+    headers: headers(true),
+    body: JSON.stringify({ model: params.model, messages: params.messages, temperature: params.temperature, stream: true }),
+    signal: params.signal,
   });
-
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw await toError(res);
 
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
@@ -42,17 +110,20 @@ export async function* streamChatCompletion(params: {
 
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) return;
     buffer += decoder.decode(value, { stream: true });
 
-    const lines = buffer.split('\n');
+    const lines = buffer.split(/\r?\n/);
     buffer = lines.pop() ?? '';
 
     for (const line of lines) {
       if (!line.startsWith('data: ')) continue;
       const data = line.slice(6).trim();
       if (data === '[DONE]') return;
-      yield JSON.parse(data);
+      const event = JSON.parse(data);
+      if (event.error) throw new ApiError(500, event.error.message);
+      const delta: string | undefined = event.choices?.[0]?.delta?.content;
+      if (delta) yield delta;
     }
   }
 }
