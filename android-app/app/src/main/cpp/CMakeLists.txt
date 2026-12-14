@@ -25,6 +25,32 @@ set(LLAMA_BUILD_TOOLS     OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER    OFF CACHE BOOL "" FORCE)
 
+# Vulkan GPU backend. ggml-vulkan loads every Vulkan function at runtime (dynamic dispatch),
+# so it links against the NDK's libvulkan stub but needs newer headers than the NDK ships:
+# those come from the Vulkan-Headers submodule. Turn off with -DLIGHTHOUSE_VULKAN=OFF.
+option(LIGHTHOUSE_VULKAN "Build the llama.cpp Vulkan backend" ON)
+if(LIGHTHOUSE_VULKAN)
+    find_library(ANDROID_VULKAN_LIB vulkan REQUIRED)
+    set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+    set(Vulkan_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Vulkan-Headers/include CACHE PATH "" FORCE)
+    set(Vulkan_LIBRARY ${ANDROID_VULKAN_LIB} CACHE FILEPATH "" FORCE)
+    # vulkan-shaders-gen is built for and run on the build machine, in a nested CMake project
+    # that does not inherit our Ninja (the SDK's, not on PATH) or a host compiler. Hand it a
+    # toolchain file with both: MSVC on Windows, gcc/clang elsewhere.
+    set(_host_toolchain ${CMAKE_BINARY_DIR}/lighthouse-host-toolchain.cmake)
+    file(TO_CMAKE_PATH "${CMAKE_MAKE_PROGRAM}" _make_program)
+    set(_content "set(CMAKE_MAKE_PROGRAM \"${_make_program}\" CACHE FILEPATH \"\" FORCE)\n")
+    if(CMAKE_HOST_WIN32)
+        string(APPEND _content "include(\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/host-msvc.cmake\")\n")
+    else()
+        find_program(_host_cc NAMES clang gcc cc NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+        find_program(_host_cxx NAMES clang++ g++ c++ NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+        string(APPEND _content "set(CMAKE_C_COMPILER \"${_host_cc}\")\nset(CMAKE_CXX_COMPILER \"${_host_cxx}\")\n")
+    endif()
+    file(WRITE ${_host_toolchain} "${_content}")
+    set(GGML_VULKAN_SHADERS_GEN_TOOLCHAIN ${_host_toolchain} CACHE FILEPATH "" FORCE)
+endif()
+
 add_subdirectory(${LLAMA_CPP_DIR} llama_build)
 
 # JNI bridge, loaded by LlamaCppJni via System.loadLibrary("llm_jni")

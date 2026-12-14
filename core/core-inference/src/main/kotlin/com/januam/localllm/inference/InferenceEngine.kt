@@ -18,14 +18,23 @@ interface InferenceEngine {
 
     suspend fun getStatus(): EngineStatus
 
+    /** GPUs (or other accelerators) this engine can offload to on this device. */
+    suspend fun accelerators(): List<Accelerator> = emptyList()
+
     suspend fun release()
 }
+
+data class Accelerator(
+    val name: String,
+    val memoryBytes: Long,
+)
 
 data class ModelLoadConfig(
     val modelId: String,
     val modelPath: String,
     val contextLength: Int = 4096,
-    val gpuLayers: Int = -1,
+    /** 0 = CPU only, negative = all layers on the GPU when one is available. */
+    val gpuLayers: Int = 0,
     val threads: Int = -1,
 )
 
@@ -74,4 +83,6 @@ data class EngineStatus(
     val isReady: Boolean,
     val loadedModelId: String?,
     val memoryUsageBytes: Long,
+    /** Where the loaded model runs, e.g. "GPU (Adreno 740, 28/28 layers)" or "CPU". */
+    val accelerator: String? = null,
 )

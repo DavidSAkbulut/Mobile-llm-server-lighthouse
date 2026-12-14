@@ -22,6 +22,7 @@ export interface EngineStatus {
   isReady: boolean;
   loadedModelId?: string;
   memoryUsageBytes: number;
+  accelerator?: string;
 }
 
 export interface AdminStatus {

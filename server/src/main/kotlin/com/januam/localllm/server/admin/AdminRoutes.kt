@@ -20,6 +20,7 @@ data class EngineStatusDto(
     val isReady: Boolean,
     val loadedModelId: String?,
     val memoryUsageBytes: Long,
+    val accelerator: String? = null,
 )
 
 @Serializable
@@ -47,7 +48,7 @@ fun Route.adminRoutes(deps: ServerDependencies, addresses: () -> ServerAddresses
                     queueSize = deps.scheduler.getQueueSize(),
                     activeRequests = deps.scheduler.getActiveRequests(),
                     engines = deps.engineStatus().map {
-                        EngineStatusDto(it.engineId, it.isReady, it.loadedModelId, it.memoryUsageBytes)
+                        EngineStatusDto(it.engineId, it.isReady, it.loadedModelId, it.memoryUsageBytes, it.accelerator)
                     },
                 )
             )

@@ -91,6 +91,10 @@ Mobile-llm-server-lighthouse/
 
 **Minimum:** Android API 28, arm64-v8a
 
+**GPU:** models are offloaded to the GPU through llama.cpp's Vulkan backend when the phone has a
+Vulkan 1.2 GPU (Adreno, Mali, Xclipse, PowerVR). If the GPU cannot start or load the model, the app
+falls back to the CPU on its own; the Models tab has a switch to turn the GPU off.
+
 ---
 
 ## OpenAI API Compatibility
@@ -129,8 +133,8 @@ curl http://192.168.1.x:8080/v1/chat/completions \
 | GET | `/health` | Server health check |
 | GET | `/admin/v1/status` | System status |
 | GET | `/admin/v1/models` | Model management |
-| POST | `/admin/v1/models/load` | Load a model |
-| POST | `/admin/v1/models/unload` | Unload a model |
+| POST | `/admin/v1/models/{id}/load` | Load a model (replaces the loaded one) |
+| POST | `/admin/v1/models/{id}/unload` | Unload a model |
 
 ---
 
@@ -138,8 +142,15 @@ curl http://192.168.1.x:8080/v1/chat/completions \
 
 Requirements: JDK 17+, Node.js 20+, Android SDK + NDK (for the APK only).
 
+The APK's Vulkan backend also needs, at build time:
+- Python 3 and internet access on the first build (llama.cpp fetches pinned Shaderc sources);
+- a C++ compiler for the build machine: on Windows, Visual Studio or Build Tools 2022 with the
+  "Desktop development with C++" workload (found automatically); on Linux/macOS, gcc or clang.
+
+Pass `-DLIGHTHOUSE_VULKAN=OFF` to CMake (in `android-app/app/build.gradle.kts`) for a CPU-only build.
+
 ```bash
-# llama.cpp lives in a submodule. On Windows pass core.longpaths, its web UI has very long paths.
+# llama.cpp and Vulkan-Headers are submodules. On Windows pass core.longpaths: llama.cpp has very long paths.
 git -c core.longpaths=true submodule update --init --depth 1
 
 # API server + WebGUI on the desktop JVM with a demo engine — no phone needed
@@ -159,10 +170,11 @@ so the phone serves it from the same port as the API.
 
 - [x] Architecture design
 - [x] UI mockup (interactive HTML)
-- [ ] v1.0 — llama.cpp NDK + Ktor API server
-- [ ] v1.1 — Hugging Face downloader + model manager
-- [ ] v1.2 — React WebGUI (Open WebUI inspired)
-- [ ] v1.3 — MLC LLM engine adapter
+- [x] v1.0 — llama.cpp NDK + Ktor API server
+- [x] v1.1 — Hugging Face downloader + model manager
+- [x] v1.2 — React WebGUI (Open WebUI inspired)
+- [x] v1.3 — Vulkan GPU offload with CPU fallback
+- [ ] v1.4 — MLC LLM engine adapter
 - [ ] v2.0 — Mesh LLM distributed inference
 
 ---

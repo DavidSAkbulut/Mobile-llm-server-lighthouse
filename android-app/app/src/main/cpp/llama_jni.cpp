@@ -70,31 +70,121 @@ static std::string format_chat(const llama_model* model,
 
 extern "C" {
 
+// A loaded model and how many of its layers run on the GPU (0 = CPU only).
+struct lh_model {
+    llama_model* model;
+    int32_t gpu_layers;
+};
+
+static lh_model* as_model(jlong handle) { return reinterpret_cast<lh_model*>(handle); }
+
+// llama.cpp and ggml log to stderr, which Android drops; send it to logcat instead.
+static void log_to_logcat(ggml_log_level level, const char* text, void*) {
+    int prio = level == GGML_LOG_LEVEL_ERROR ? ANDROID_LOG_ERROR
+             : level == GGML_LOG_LEVEL_WARN  ? ANDROID_LOG_WARN
+             : level == GGML_LOG_LEVEL_DEBUG ? ANDROID_LOG_DEBUG : ANDROID_LOG_INFO;
+    __android_log_write(prio, "llama.cpp", text);
+}
+
+static void init_backend() {
+    std::call_once(g_backend_once, [] {
+        llama_log_set(log_to_logcat, nullptr);
+        llama_backend_init();
+    });
+}
+
+// Set when the GPU failed to load a model; later loads go straight to the CPU.
+static std::atomic<bool> g_gpu_failed{false};
+
+static bool has_gpu() {
+    init_backend();
+    if (g_gpu_failed.load()) return false;
+    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+        auto type = ggml_backend_dev_type(ggml_backend_dev_get(i));
+        if (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) return true;
+    }
+    return false;
+}
+
+// gpuLayers: 0 = CPU only, < 0 = all layers on the GPU. A GPU load that fails is retried on the CPU.
 JNIEXPORT jlong JNICALL
 Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeLoadModel(
         JNIEnv* env, jobject, jstring modelPath, jint /*contextLength*/, jint gpuLayers, jint /*threads*/) {
-    std::call_once(g_backend_once, [] { llama_backend_init(); });
-
+    init_backend();
     std::string path = jstring_to_std(env, modelPath);
-    llama_model_params mparams = llama_model_default_params();
-    mparams.n_gpu_layers = gpuLayers;
+    bool want_gpu = gpuLayers != 0 && has_gpu();
 
-    llama_model* model = llama_model_load_from_file(path.c_str(), mparams);
+    static ggml_backend_dev_t no_devices[] = { nullptr };
+    llama_model* model = nullptr;
+    if (want_gpu) {
+        llama_model_params mparams = llama_model_default_params();
+        mparams.n_gpu_layers = gpuLayers;
+        model = llama_model_load_from_file(path.c_str(), mparams);
+        if (!model) {
+            LOGE("GPU load failed, using the CPU from now on: %s", path.c_str());
+            g_gpu_failed.store(true);
+        }
+    }
+    bool on_gpu = model != nullptr;
+    if (!model) {
+        llama_model_params mparams = llama_model_default_params();
+        mparams.n_gpu_layers = 0;
+        mparams.devices = no_devices;
+        model = llama_model_load_from_file(path.c_str(), mparams);
+    }
     if (!model) {
         LOGE("Failed to load model: %s", path.c_str());
         return 0L;
     }
-    LOGI("Model loaded: n_params=%llu", (unsigned long long)llama_model_n_params(model));
-    return reinterpret_cast<jlong>(model);
+    int32_t n_layer = llama_model_n_layer(model);
+    int32_t gpu = on_gpu ? (gpuLayers < 0 || gpuLayers > n_layer ? n_layer : gpuLayers) : 0;
+    LOGI("Model loaded: n_params=%llu, gpu layers %d/%d", (unsigned long long)llama_model_n_params(model), gpu, n_layer);
+    return reinterpret_cast<jlong>(new lh_model{model, gpu});
 }
 
 JNIEXPORT void JNICALL
 Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeUnloadModel(
         JNIEnv*, jobject, jlong modelHandle) {
-    auto* model = reinterpret_cast<llama_model*>(modelHandle);
-    if (model) llama_model_free(model);
+    lh_model* m = as_model(modelHandle);
+    if (!m) return;
+    llama_model_free(m->model);
+    delete m;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeGpuFailed(JNIEnv*, jobject) {
+    return g_gpu_failed.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeModelGpuLayers(
+        JNIEnv*, jobject, jlong modelHandle) {
+    lh_model* m = as_model(modelHandle);
+    return m ? m->gpu_layers : 0;
+}
+
+// GPUs ggml can use, one "description\tmemoryBytes" entry each. Empty without a Vulkan 1.2 GPU.
+JNIEXPORT jobjectArray JNICALL
+Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeGpuDevices(JNIEnv* env, jobject) {
+    init_backend();
+    std::vector<std::string> out;
+    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        auto type = ggml_backend_dev_type(dev);
+        if (type != GGML_BACKEND_DEVICE_TYPE_GPU && type != GGML_BACKEND_DEVICE_TYPE_IGPU) continue;
+        size_t free_mem = 0, total_mem = 0;
+        ggml_backend_dev_memory(dev, &free_mem, &total_mem);
+        const char* desc = ggml_backend_dev_description(dev);
+        out.push_back(std::string(desc ? desc : ggml_backend_dev_name(dev)) + "\t" + std::to_string(total_mem));
+    }
+    jobjectArray arr = env->NewObjectArray((jsize)out.size(), env->FindClass("java/lang/String"), nullptr);
+    for (size_t i = 0; i < out.size(); ++i) {
+        jstring s = env->NewStringUTF(out[i].c_str());
+        env->SetObjectArrayElement(arr, (jsize)i, s);
+        env->DeleteLocalRef(s);
+    }
+    return arr;
+}
 // Blocks the calling thread until generation ends. Tokens are delivered as UTF-8 bytes
 // through callback.onToken([B)Z; returning false stops generation.
 JNIEXPORT void JNICALL
@@ -105,7 +195,8 @@ Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeGenerate(
         jint contextLength, jint threads,
         jfloat temperature, jfloat topP, jint maxTokens,
         jobject callback) {
-    auto* model = reinterpret_cast<llama_model*>(modelHandle);
+    lh_model* handle = as_model(modelHandle);
+    llama_model* model = handle ? handle->model : nullptr;
     jclass cbClass = env->GetObjectClass(callback);
     jmethodID onToken = env->GetMethodID(cbClass, "onToken", "([B)Z");
     jmethodID onDone = env->GetMethodID(cbClass, "onDone", "(II)V");
@@ -215,8 +306,8 @@ Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeCancel(
 JNIEXPORT jlong JNICALL
 Java_com_januam_localllm_inference_engines_llamacpp_LlamaCppJni_nativeModelMemoryBytes(
         JNIEnv*, jobject, jlong modelHandle) {
-    auto* model = reinterpret_cast<llama_model*>(modelHandle);
-    return model ? (jlong)llama_model_size(model) : 0L;
+    lh_model* m = as_model(modelHandle);
+    return m ? (jlong)llama_model_size(m->model) : 0L;
 }
 
 } // extern "C"

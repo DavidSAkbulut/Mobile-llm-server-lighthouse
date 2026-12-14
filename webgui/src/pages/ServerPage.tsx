@@ -150,6 +150,11 @@ export default function ServerPage({ onOpenSidebar }: { onOpenSidebar: () => voi
                   </div>
                   <div className="mt-2 text-sm text-lh-muted">
                     Model: <span className="text-lh-text">{e.loadedModelId ?? 'none'}</span> · Memory: {formatBytes(e.memoryUsageBytes)}
+                    {e.accelerator && (
+                      <>
+                        {' '}· Runs on: <span className="text-lh-text">{e.accelerator}</span>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}

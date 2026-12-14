@@ -25,6 +25,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,6 +64,8 @@ fun ModelsScreen(
                 Muted("${formatBytes(state.freeBytes)} free on this phone · one model is loaded at a time")
             }
         }
+
+        item { GpuCard(state.gpu, actions) }
 
         state.message?.let { msg ->
             item {
@@ -137,6 +141,38 @@ fun ModelsScreen(
             },
             dismissButton = { TextButton(onClick = { showLinkDialog = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun GpuCard(gpu: GpuUi, actions: ModelsActions) {
+    val available = gpu.devices.isNotEmpty()
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("GPU acceleration", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Muted(
+                    when {
+                        !gpu.checked -> "Checking for a GPU…"
+                        !available -> "No Vulkan 1.2 GPU found. Models run on the CPU."
+                        else -> gpu.devices.joinToString()
+                    }
+                )
+            }
+            Switch(
+                checked = gpu.enabled && available,
+                onCheckedChange = actions::setGpuEnabled,
+                enabled = available,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.Black,
+                    checkedTrackColor = LighthouseColors.Accent,
+                ),
+            )
+        }
+        gpu.loadedOn?.let { Text("Loaded model runs on: $it", style = MaterialTheme.typography.bodyMedium) }
+        if (available) {
+            Muted("Uses Vulkan. If replies get slower or garbled on this phone, turn it off: some phone GPU drivers do better on the CPU.")
+        }
     }
 }
 
@@ -289,6 +325,7 @@ private fun ModelsScreenPreview() {
                     ModelItem("gemma", "Gemma 3 1B", "Google · Gemma Terms", 806_058_496, "Compact multilingual chat model.", recommended = true, status = ModelItem.Status.Available),
                 ),
                 freeBytes = 12L shl 30,
+                gpu = GpuUi(checked = true, devices = listOf("Adreno (TM) 740 · 7.4 GB"), loadedOn = "GPU (Adreno (TM) 740, 24 layers)"),
             ),
             actions = object : ModelsActions {
                 override fun requestDownload(id: String) {}
@@ -297,6 +334,7 @@ private fun ModelsScreenPreview() {
                 override fun requestLoad(id: String) {}
                 override fun requestUnload(id: String) {}
                 override fun requestDelete(id: String) {}
+                override fun setGpuEnabled(enabled: Boolean) {}
                 override fun dismissMessage() {}
             },
             onImportFile = {},

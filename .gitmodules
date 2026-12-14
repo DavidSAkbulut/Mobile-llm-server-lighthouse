@@ -2,3 +2,7 @@
 	path = android-app/app/src/main/cpp/llama.cpp
 	url = https://github.com/ggml-org/llama.cpp
 	shallow = true
+[submodule "android-app/app/src/main/cpp/Vulkan-Headers"]
+	path = android-app/app/src/main/cpp/Vulkan-Headers
+	url = https://github.com/KhronosGroup/Vulkan-Headers
+	shallow = true

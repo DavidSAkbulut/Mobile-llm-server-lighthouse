@@ -1,5 +1,6 @@
 package com.januam.localllm.inference.engines.llamacpp
 
+import com.januam.localllm.inference.Accelerator
 import com.januam.localllm.inference.EngineResult
 import com.januam.localllm.inference.EngineStatus
 import com.januam.localllm.inference.GenerationEvent
@@ -28,6 +29,13 @@ class LlamaCppEngine : InferenceEngine {
     @Volatile private var loadedConfig: ModelLoadConfig? = null
     /** Read once at load: status polls must never wait on the model lock during a long load. */
     @Volatile private var loadedBytes: Long = 0L
+    @Volatile private var loadedAccelerator: String? = null
+    private val gpus: List<Accelerator> by lazy {
+        LlamaCppJni.nativeGpuDevices().mapNotNull { entry ->
+            val parts = entry.split('\t')
+            parts.getOrNull(0)?.let { Accelerator(it, parts.getOrNull(1)?.toLongOrNull() ?: 0L) }
+        }
+    }
 
     /**
      * Generations hold the read lock for as long as native code uses the model; load/unload take
@@ -51,6 +59,12 @@ class LlamaCppEngine : InferenceEngine {
             if (handle == 0L) return@withContext ModelLoadResult.Error("Failed to load ${config.modelPath}")
             modelHandle = handle
             loadedBytes = LlamaCppJni.nativeModelMemoryBytes(handle)
+            val gpuLayers = LlamaCppJni.nativeModelGpuLayers(handle)
+            loadedAccelerator = when {
+                gpuLayers > 0 -> "GPU (${gpus.firstOrNull()?.name ?: "Vulkan"}, $gpuLayers layers)"
+                config.gpuLayers != 0 && LlamaCppJni.nativeGpuFailed() -> "CPU (the GPU could not start on this device)"
+                else -> "CPU"
+            }
             loadedConfig = config
         }
         ModelLoadResult.Success
@@ -129,8 +143,11 @@ class LlamaCppEngine : InferenceEngine {
             isReady = config != null,
             loadedModelId = config?.modelId,
             memoryUsageBytes = if (config != null) loadedBytes else 0L,
+            accelerator = if (config != null) loadedAccelerator else null,
         )
     }
+
+    override suspend fun accelerators(): List<Accelerator> = withContext(Dispatchers.IO) { gpus }
 
     override suspend fun release() = withContext(Dispatchers.IO) {
         cancelActive()
@@ -146,6 +163,7 @@ class LlamaCppEngine : InferenceEngine {
         modelHandle = 0L
         loadedConfig = null
         loadedBytes = 0L
+        loadedAccelerator = null
         if (handle != 0L) LlamaCppJni.nativeUnloadModel(handle)
     }
 }

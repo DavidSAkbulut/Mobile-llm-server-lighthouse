@@ -6,9 +6,11 @@ import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
 import android.util.Log
+import com.januam.localllm.feature.models.GpuUi
 import com.januam.localllm.feature.models.ModelItem
 import com.januam.localllm.feature.models.ModelsActions
 import com.januam.localllm.feature.models.ModelsUiState
+import com.januam.localllm.inference.Accelerator
 import com.januam.localllm.inference.InferenceEngine
 import com.januam.localllm.inference.ModelLoadConfig
 import com.januam.localllm.inference.ModelLoadResult
@@ -18,6 +20,7 @@ import com.januam.localllm.model.ModelFormat
 import com.januam.localllm.model.ModelNotFoundException
 import com.januam.localllm.model.ModelRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,6 +71,9 @@ class ModelManager(
     private val loadingId = MutableStateFlow<String?>(null)
     private val loadedId = MutableStateFlow<String?>(null)
     private val message = MutableStateFlow<String?>(null)
+    private val gpu = MutableStateFlow(GpuUi(enabled = prefs.getBoolean(KEY_GPU, true)))
+    @Volatile private var gpuDevices: List<Accelerator> = emptyList()
+    private val gpuProbe = CompletableDeferred<Unit>()
 
     private val jobs = ConcurrentHashMap<String, Job>()
     private val userCancelled = ConcurrentHashMap.newKeySet<String>()
@@ -76,7 +82,19 @@ class ModelManager(
     val state: StateFlow<ModelsUiState> =
         combine(files, transfers, loadingId, loadedId, message) { files, transfers, loading, loaded, msg ->
             buildState(files, transfers, loading, loaded, msg)
-        }.stateIn(scope, SharingStarted.Eagerly, ModelsUiState())
+        }.combine(gpu) { s, g -> s.copy(gpu = g) }
+            .stateIn(scope, SharingStarted.Eagerly, ModelsUiState())
+
+    init {
+        // Probing Vulkan loads the native library and can take a moment; keep it off the main thread.
+        scope.launch(Dispatchers.IO) {
+            gpuDevices = runCatching { engine.accelerators() }.getOrDefault(emptyList())
+            gpu.update { g ->
+                g.copy(checked = true, devices = gpuDevices.map { a -> if (a.memoryBytes > 0) "${a.name} · ${gb(a.memoryBytes)}" else a.name })
+            }
+            gpuProbe.complete(Unit)
+        }
+    }
 
     // ---- ModelsActions (UI) -------------------------------------------------------------
 
@@ -118,6 +136,14 @@ class ModelManager(
             if (prefs.getString(KEY_LAST_LOADED, null) == id) prefs.edit().remove(KEY_LAST_LOADED).apply()
             refreshFiles()
         }
+    }
+
+    override fun setGpuEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GPU, enabled).apply()
+        gpu.update { it.copy(enabled = enabled) }
+        val loaded = loadedId.value ?: return
+        // Offloading is decided at load time, so reload the current model with the new setting.
+        scope.launch { doLoad(loaded, force = true).onFailure { message.value = it.message } }
     }
 
     override fun dismissMessage() {
@@ -182,9 +208,10 @@ class ModelManager(
 
     // ---- internals ----------------------------------------------------------------------
 
-    private suspend fun doLoad(id: String): Result<Unit> = loadMutex.withLock {
+    private suspend fun doLoad(id: String, force: Boolean = false): Result<Unit> = loadMutex.withLock {
         val file = fileFor(id) ?: return Result.failure(ModelNotFoundException(id))
-        if (loadedId.value == id) return Result.success(Unit)
+        if (loadedId.value == id && !force) return Result.success(Unit)
+        gpuProbe.await()
 
         val memory = ActivityManager.MemoryInfo().also {
             context.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
@@ -203,13 +230,14 @@ class ModelManager(
                     modelId = id,
                     modelPath = file.absolutePath,
                     contextLength = CONTEXT_LENGTH,
-                    gpuLayers = 0,
+                    gpuLayers = if (gpu.value.enabled && gpuDevices.isNotEmpty()) -1 else 0,
                     threads = threadCount(),
                 )
             )
             return when (result) {
                 ModelLoadResult.Success -> {
                     loadedId.value = id
+                    gpu.update { it.copy(loadedOn = engine.getStatus().accelerator) }
                     prefs.edit().putString(KEY_LAST_LOADED, id).apply()
                     Result.success(Unit)
                 }
@@ -227,6 +255,7 @@ class ModelManager(
         if (loadedId.value != id) return Result.failure(IllegalStateException("$id is not loaded"))
         engine.unloadModel(id)
         loadedId.value = null
+        gpu.update { it.copy(loadedOn = null) }
         prefs.edit().remove(KEY_LAST_LOADED).apply()
         Result.success(Unit)
     }
@@ -393,6 +422,7 @@ class ModelManager(
     private companion object {
         const val TAG = "ModelManager"
         const val KEY_LAST_LOADED = "last_loaded"
+        const val KEY_GPU = "gpu_enabled"
         const val CONTEXT_LENGTH = 4096
         const val SPACE_MARGIN = 200L * 1024 * 1024
         val QUANT = Regex("""(?i)(?:IQ|Q)\d(?:_[A-Z0-9]+)*|BF16|F16|F32""")
