@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 
+/** A text file attached to a user message; its text is sent to the model with the message. */
+export interface Attachment {
+  name: string;
+  text: string;
+}
+
 export interface Message {
   role: 'user' | 'assistant';
   content: string;
+  files?: Attachment[];
   error?: boolean;
 }
 
@@ -29,7 +36,8 @@ function newId(): string {
 }
 
 function titleFrom(messages: Message[]): string {
-  const first = messages.find((m) => m.role === 'user')?.content.trim() ?? '';
+  const user = messages.find((m) => m.role === 'user');
+  const first = user?.content.trim() || user?.files?.map((f) => f.name).join(', ') || '';
   return first ? first.slice(0, 48) : 'New chat';
 }
 

@@ -7,6 +7,7 @@ data class ModelsUiState(
     val catalog: List<ModelItem> = emptyList(),
     val freeBytes: Long = 0,
     val gpu: GpuUi = GpuUi(),
+    val context: ContextUi = ContextUi(),
     /** One-off feedback ("Download failed: …"); cleared by onDismissMessage. */
     val message: String? = null,
 )
@@ -22,6 +23,25 @@ data class GpuUi(
     /** Where the loaded model runs, e.g. "GPU (Adreno (TM) 740, 24 layers)" or "CPU". */
     val loadedOn: String? = null,
 )
+
+/** Context window: how many tokens (prompt + reply) one request may use. */
+data class ContextUi(
+    /** The user's choice in tokens; 0 = automatic (from the phone's RAM). */
+    val setting: Int = 0,
+    /** What automatic picks on this phone. */
+    val autoTokens: Int = 8_192,
+    /** The loaded model's own limit, or null when no model is loaded. */
+    val modelMax: Int? = null,
+) {
+    val chosen: Int get() = if (setting > 0) setting else autoTokens
+    /** What requests really get: the choice, capped by the model. */
+    val effective: Int get() = modelMax?.let { minOf(chosen, it) } ?: chosen
+
+    companion object {
+        const val MIN = 512
+        const val MAX = 131_072
+    }
+}
 
 data class ModelItem(
     val id: String,
@@ -47,5 +67,7 @@ interface ModelsActions {
     fun requestUnload(id: String)
     fun requestDelete(id: String)
     fun setGpuEnabled(enabled: Boolean)
+    /** Tokens per request; 0 = automatic. Values outside ContextUi.MIN..MAX are refused. */
+    fun setContextLength(tokens: Int)
     fun dismissMessage()
 }

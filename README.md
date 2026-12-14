@@ -36,12 +36,13 @@ The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256:
 
 - **Runs models on the phone** with llama.cpp, built through the NDK. Any GGUF model works.
 - **OpenAI-compatible API** on port 8080, so OpenCode, Continue, Cline and other OpenAI clients can use the phone as their model.
-- **WebGUI**: chat and server status in any browser, at `http://lighthouse.local:8080` or the phone's IP. Nothing to install on the other device.
+- **WebGUI**: chat and server status in any browser, at `http://lighthouse.local:8080` or the phone's IP. Nothing to install on the other device. Attach text files (code, notes, CSV, JSON) with the paperclip; the model reads their text.
 - **Model manager**:
   - Download from a curated list (Qwen2.5, Llama 3.2, Gemma 3, SmolLM2, Qwen3). Downloads resume after interruptions.
   - Or import a `.gguf` file, or download one from a link.
   - Load and unload models from the app or the WebGUI. The last model loads again when the app starts.
-- **GPU offload with Vulkan**: uses the phone's GPU when it supports Vulkan 1.2 (Adreno, Mali, Xclipse, PowerVR).
+- **Context window setting** (Models tab): Auto picks the largest size the phone's RAM allows (32K on 8 GB+). Set 4K-32K or any value; it applies to the next request without a reload.
+- **GPU offload with Vulkan**: uses the phone's GPU when its driver reports Vulkan 1.2 or newer (many Adreno 7xx drivers report 1.1 and stay on the CPU).
   - If the GPU can't start or load the model, the app falls back to the CPU on its own.
   - The Models tab has a switch to turn the GPU off.
 - **Optional API key**: turn it on in the Server tab and apps must send it. The WebGUI asks for it once per browser.
@@ -56,6 +57,10 @@ The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256:
 | 8 GB+ | 4B (Qwen3 4B) and larger quantized models |
 
 The app won't load a model file larger than 60% of the phone's memory.
+
+### Coding agents (OpenCode, Cline, Continue)
+
+These tools add long instructions and tool lists to every message, often 10,000+ tokens even for a one-word question. Set the context window to 16K or 32K. Long prompts are slow on a phone CPU (roughly 30-100 tokens per second to read), so the first reply can take minutes. A request longer than the context window gets `400 context_length_exceeded` with the token counts, so clients show the error instead of retrying.
 
 ---
 

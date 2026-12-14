@@ -205,6 +205,13 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
 }
 
 JNIEXPORT jint JNICALL
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeModelContextTrain(
+        JNIEnv*, jobject, jlong modelHandle) {
+    lh_model* m = as_model(modelHandle);
+    return m ? llama_model_n_ctx_train(m->model) : 0;
+}
+
+JNIEXPORT jint JNICALL
 Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeModelGpuLayers(
         JNIEnv*, jobject, jlong modelHandle) {
     lh_model* m = as_model(modelHandle);
@@ -280,10 +287,24 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         fail("Tokenization failed");
         return;
     }
-    if (n_prompt >= contextLength) { fail("Prompt is longer than the context window"); return; }
+    // contextLength is the most this phone allows; the model's own limit may be lower.
+    int32_t max_ctx = contextLength;
+    int32_t n_ctx_train = llama_model_n_ctx_train(model);
+    if (n_ctx_train > 0 && n_ctx_train < max_ctx) max_ctx = n_ctx_train;
+    if (n_prompt >= max_ctx) {
+        // "context_length_exceeded:" lets the engine tell this apart from other errors.
+        std::string msg = "context_length_exceeded:The request is " + std::to_string(n_prompt) +
+            " tokens, but this model on this phone accepts at most " + std::to_string(max_ctx - 1) +
+            ". Shorten the conversation or the system prompt.";
+        fail(msg.c_str());
+        return;
+    }
+    // Allocate only what this request can use: the KV cache grows with n_ctx.
+    int64_t want = (int64_t)n_prompt + (maxTokens > 0 ? maxTokens : 2048) + 1;
+    int32_t n_ctx = (int32_t)(want < max_ctx ? want : max_ctx);
 
     llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = (uint32_t)contextLength;
+    cparams.n_ctx = (uint32_t)n_ctx;
     cparams.n_batch = (uint32_t)n_prompt;
     cparams.n_threads = threads > 0 ? threads : 4;
     cparams.n_threads_batch = cparams.n_threads;
@@ -307,7 +328,7 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     bool ok = llama_decode(ctx, llama_batch_get_one(tokens.data(), n_prompt)) == 0;
     if (!ok) fail("llama_decode failed on prompt");
 
-    while (ok && n_generated < maxTokens && n_prompt + n_generated < contextLength && !cancelled.load()) {
+    while (ok && n_generated < maxTokens && n_prompt + n_generated < n_ctx && !cancelled.load()) {
         llama_token token = llama_sampler_sample(sampler, ctx, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
 

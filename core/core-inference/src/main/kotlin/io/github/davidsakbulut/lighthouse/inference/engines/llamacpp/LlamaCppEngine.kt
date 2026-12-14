@@ -30,6 +30,7 @@ class LlamaCppEngine : InferenceEngine {
     /** Read once at load: status polls must never wait on the model lock during a long load. */
     @Volatile private var loadedBytes: Long = 0L
     @Volatile private var loadedAccelerator: String? = null
+    @Volatile private var contextTokens: Int = 4096
     private val gpus: List<Accelerator> by lazy {
         LlamaCppJni.nativeGpuDevices().mapNotNull { entry ->
             val parts = entry.split('\t')
@@ -66,6 +67,7 @@ class LlamaCppEngine : InferenceEngine {
                 else -> "CPU"
             }
             loadedConfig = config
+            contextTokens = config.contextLength
         }
         ModelLoadResult.Success
     }
@@ -100,7 +102,7 @@ class LlamaCppEngine : InferenceEngine {
                     requestId = request.requestId,
                     roles = messages.map { it.first }.toTypedArray(),
                     contents = messages.map { it.second }.toTypedArray(),
-                    contextLength = config.contextLength,
+                    contextLength = contextTokens,
                     threads = config.threads,
                     temperature = request.temperature,
                     topP = request.topP,
@@ -119,7 +121,8 @@ class LlamaCppEngine : InferenceEngine {
                         }
 
                         override fun onError(message: String) {
-                            trySendBlocking(GenerationEvent.Failed("engine_error", message))
+                            val code = message.substringBefore(':', "").takeIf { it == CONTEXT_LENGTH_EXCEEDED }
+                            trySendBlocking(GenerationEvent.Failed(code ?: "engine_error", if (code != null) message.substringAfter(':') else message))
                             close()
                         }
                     },
@@ -149,6 +152,14 @@ class LlamaCppEngine : InferenceEngine {
 
     override suspend fun accelerators(): List<Accelerator> = withContext(Dispatchers.IO) { gpus }
 
+    override fun setContextLength(tokens: Int) {
+        contextTokens = tokens
+    }
+
+    override suspend fun modelContextLimit(): Int? = withContext(Dispatchers.IO) {
+        modelLock.read { modelHandle.takeIf { it != 0L }?.let { LlamaCppJni.nativeModelContextTrain(it) }?.takeIf { it > 0 } }
+    }
+
     override suspend fun release() = withContext(Dispatchers.IO) {
         cancelActive()
         modelLock.write { releaseHandleLocked() }
@@ -165,5 +176,10 @@ class LlamaCppEngine : InferenceEngine {
         loadedBytes = 0L
         loadedAccelerator = null
         if (handle != 0L) LlamaCppJni.nativeUnloadModel(handle)
+    }
+
+    private companion object {
+        /** Same code as OpenAI, so clients show it instead of retrying. */
+        const val CONTEXT_LENGTH_EXCEEDED = "context_length_exceeded"
     }
 }

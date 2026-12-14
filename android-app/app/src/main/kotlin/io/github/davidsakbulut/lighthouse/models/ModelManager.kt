@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
 import android.util.Log
+import io.github.davidsakbulut.lighthouse.feature.models.ContextUi
 import io.github.davidsakbulut.lighthouse.feature.models.GpuUi
 import io.github.davidsakbulut.lighthouse.feature.models.ModelItem
 import io.github.davidsakbulut.lighthouse.feature.models.ModelsActions
@@ -79,10 +80,32 @@ class ModelManager(
     private val userCancelled = ConcurrentHashMap.newKeySet<String>()
     private val loadMutex = Mutex()
 
+    /**
+     * Automatic context window: as much as RAM permits, since agents such as OpenCode send long
+     * system prompts. The KV cache is only allocated per request, as needed, and the native side
+     * also caps it at the model's own limit.
+     */
+    private val autoContext: Int = run {
+        val mem = ActivityManager.MemoryInfo().also {
+            context.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
+        }.totalMem
+        when {
+            mem >= 7_500_000_000L -> 32_768
+            mem >= 5_500_000_000L -> 16_384
+            else -> 8_192
+        }
+    }
+
+    private val ctx = MutableStateFlow(ContextUi(setting = prefs.getInt(KEY_CONTEXT, 0), autoTokens = autoContext))
+
+    /** What the user chose (or automatic); the engine caps it at the model's limit. */
+    private val contextLength: Int get() = ctx.value.chosen
+
     val state: StateFlow<ModelsUiState> =
         combine(files, transfers, loadingId, loadedId, message) { files, transfers, loading, loaded, msg ->
             buildState(files, transfers, loading, loaded, msg)
         }.combine(gpu) { s, g -> s.copy(gpu = g) }
+            .combine(ctx) { s, c -> s.copy(context = c) }
             .stateIn(scope, SharingStarted.Eagerly, ModelsUiState())
 
     init {
@@ -145,6 +168,16 @@ class ModelManager(
         }
     }
 
+    override fun setContextLength(tokens: Int) {
+        if (tokens != 0 && tokens !in ContextUi.MIN..ContextUi.MAX) {
+            message.value = "Enter a context window between ${ContextUi.MIN} and ${ContextUi.MAX} tokens."
+            return
+        }
+        prefs.edit().putInt(KEY_CONTEXT, tokens).apply()
+        ctx.update { it.copy(setting = tokens) }
+        engine.setContextLength(ctx.value.chosen)
+    }
+
     override fun setGpuEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_GPU, enabled).apply()
         gpu.update { it.copy(enabled = enabled) }
@@ -196,7 +229,7 @@ class ModelManager(
                 engineId = engine.engineId,
                 quantization = QUANT.find(id)?.value?.uppercase(),
                 fileSizeBytes = f.length(),
-                contextLength = CONTEXT_LENGTH,
+                contextLength = contextLength,
                 license = entry?.license,
                 downloaded = true,
                 loaded = id == loaded,
@@ -239,7 +272,7 @@ class ModelManager(
                 ModelLoadConfig(
                     modelId = id,
                     modelPath = file.absolutePath,
-                    contextLength = CONTEXT_LENGTH,
+                    contextLength = contextLength,
                     gpuLayers = if (onGpu) -1 else 0,
                     threads = threadCount(),
                 )
@@ -249,6 +282,8 @@ class ModelManager(
                 ModelLoadResult.Success -> {
                     loadedId.value = id
                     gpu.update { it.copy(loadedOn = engine.getStatus().accelerator) }
+                    val limit = engine.modelContextLimit()
+                    ctx.update { it.copy(modelMax = limit) }
                     prefs.edit().putString(KEY_LAST_LOADED, id).apply()
                     Result.success(Unit)
                 }
@@ -267,6 +302,7 @@ class ModelManager(
         engine.unloadModel(id)
         loadedId.value = null
         gpu.update { it.copy(loadedOn = null) }
+        ctx.update { it.copy(modelMax = null) }
         prefs.edit().remove(KEY_LAST_LOADED).apply()
         Result.success(Unit)
     }
@@ -435,7 +471,7 @@ class ModelManager(
         const val KEY_LAST_LOADED = "last_loaded"
         const val KEY_GPU = "gpu_enabled"
         const val KEY_GPU_LOAD_PENDING = "gpu_load_pending"
-        const val CONTEXT_LENGTH = 4096
+        const val KEY_CONTEXT = "context_tokens"
         const val SPACE_MARGIN = 200L * 1024 * 1024
         val QUANT = Regex("""(?i)(?:IQ|Q)\d(?:_[A-Z0-9]+)*|BF16|F16|F32""")
     }

@@ -21,6 +21,12 @@ interface InferenceEngine {
     /** GPUs (or other accelerators) this engine can offload to on this device. */
     suspend fun accelerators(): List<Accelerator> = emptyList()
 
+    /** Most tokens a request may use from now on (prompt + reply); applies without a reload. */
+    fun setContextLength(tokens: Int) {}
+
+    /** The loaded model's own context limit (from its training), or null when unknown. */
+    suspend fun modelContextLimit(): Int? = null
+
     suspend fun release()
 }
 

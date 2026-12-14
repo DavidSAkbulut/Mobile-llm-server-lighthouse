@@ -1,9 +1,10 @@
 ﻿import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Menu, Square } from 'lucide-react';
+import { ArrowUp, FileText, Menu, Paperclip, Square, X } from 'lucide-react';
 import clsx from 'clsx';
 import Markdown from '../components/Markdown';
 import { fetchModels, streamChatCompletion } from '../api/client';
-import type { Chat, Message } from '../store/chats';
+import type { Attachment, Chat, Message } from '../store/chats';
+import { messageForModel, readTextFile } from '../lib/attachments';
 
 const MODEL_STORAGE = 'lighthouse.model';
 const SUGGESTIONS = [
@@ -23,6 +24,9 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_STORAGE) ?? '');
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [input, setInput] = useState('');
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -66,12 +70,27 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  async function addFiles(list: FileList | File[]) {
+    const errors: string[] = [];
+    const added: Attachment[] = [];
+    for (const file of Array.from(list)) {
+      const result = await readTextFile(file);
+      if (typeof result === 'string') errors.push(result);
+      else added.push(result);
+    }
+    setFiles((current) => [...current, ...added]);
+    setFileError(errors.length ? errors.join(' ') : null);
+  }
+
   async function send(text: string) {
     const content = text.trim();
-    if (!content || streaming || !model) return;
+    if ((!content && files.length === 0) || streaming || !model) return;
     setInput('');
+    const attached = files;
+    setFiles([]);
+    setFileError(null);
 
-    const history = [...messages, { role: 'user' as const, content }];
+    const history: Message[] = [...messages, { role: 'user', content, ...(attached.length ? { files: attached } : {}) }];
     const chatId = updateMessages(chat?.id ?? null, () => [...history, { role: 'assistant', content: '' }]);
     const setLast = (fn: (m: Message) => Message) =>
       updateMessages(chatId, (ms) => [...ms.slice(0, -1), fn(ms[ms.length - 1])]);
@@ -80,7 +99,7 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
     abortRef.current = controller;
     setStreaming(true);
     try {
-      const turns = history.filter((m) => !m.error).map(({ role, content }) => ({ role, content }));
+      const turns = history.filter((m) => !m.error).map((m) => ({ role: m.role, content: messageForModel(m) }));
       for await (const delta of streamChatCompletion({ model, messages: turns, signal: controller.signal })) {
         setLast((m) => ({ ...m, content: m.content + delta }));
       }
@@ -123,7 +142,7 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
             <img src="/emblem.png" alt="" className="w-16 h-16 rounded-full" />
             <div>
               <h1 className="text-2xl font-semibold">How can I help?</h1>
-              <p className="text-sm text-lh-muted mt-1">Running locally on your device â€” nothing leaves your network.</p>
+              <p className="text-sm text-lh-muted mt-1">Running locally on your device - nothing leaves your network.</p>
             </div>
             <div className="grid gap-2 w-full max-w-xl sm:grid-cols-3">
               {SUGGESTIONS.map((s) => (
@@ -144,6 +163,11 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
               m.role === 'user' ? (
                 <div key={i} className="flex justify-end">
                   <div className="max-w-[85%] px-4 py-2.5 rounded-2xl bg-lh-elevated whitespace-pre-wrap text-[15px] leading-7">
+                    {m.files?.map((f, j) => (
+                      <div key={j} className="flex items-center gap-1.5 text-sm text-lh-muted">
+                        <FileText size={14} /> {f.name}
+                      </div>
+                    ))}
                     {m.content}
                   </div>
                 </div>
@@ -166,13 +190,61 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
       </main>
 
       <footer className="px-4 pb-4 pt-2">
+        {(files.length > 0 || fileError) && (
+          <div className="max-w-3xl mx-auto mb-2 space-y-1.5">
+            {files.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {files.map((f, i) => (
+                  <span key={i} className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 text-xs rounded-lg bg-lh-card border border-lh-border">
+                    <FileText size={13} className="text-lh-accent" />
+                    {f.name}
+                    <span className="text-lh-muted">{Math.max(1, Math.round(f.text.length / 1024))} KB</span>
+                    <button
+                      type="button"
+                      onClick={() => setFiles((fs) => fs.filter((_, j) => j !== i))}
+                      aria-label={`Remove ${f.name}`}
+                      className="text-lh-muted hover:text-lh-text"
+                    >
+                      <X size={13} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            {fileError && <p className="text-xs text-red-400">{fileError}</p>}
+          </div>
+        )}
         <form
           className="max-w-3xl mx-auto flex items-end gap-2 p-2 rounded-2xl bg-lh-card border border-lh-border focus-within:border-lh-accent"
           onSubmit={(e) => {
             e.preventDefault();
             send(input);
           }}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+          }}
         >
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files) addFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="p-2 rounded-xl text-lh-muted hover:text-lh-text hover:bg-lh-elevated"
+            aria-label="Attach text files"
+            title="Attach text files (code, notes, CSV, JSON). The model reads their text."
+          >
+            <Paperclip size={18} />
+          </button>
           <textarea
             ref={textareaRef}
             value={input}
@@ -199,7 +271,7 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
           ) : (
             <button
               type="submit"
-              disabled={!input.trim() || !model}
+              disabled={(!input.trim() && files.length === 0) || !model}
               className="p-2 rounded-xl bg-lh-accent text-black disabled:opacity-40"
               aria-label="Send"
             >

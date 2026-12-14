@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +22,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.davidsakbulut.lighthouse.design.LighthouseColors
@@ -66,6 +70,7 @@ fun ModelsScreen(
         }
 
         item { GpuCard(state.gpu, actions) }
+        item { ContextCard(state.context, actions) }
 
         state.message?.let { msg ->
             item {
@@ -175,6 +180,70 @@ private fun GpuCard(gpu: GpuUi, actions: ModelsActions) {
         }
     }
 }
+
+@Composable
+private fun ContextCard(context: ContextUi, actions: ModelsActions) {
+    var custom by remember(context.setting) { mutableStateOf(if (context.setting > 0) context.setting.toString() else "") }
+    var showHelp by remember { mutableStateOf(false) }
+    val presets = listOf(4_096, 8_192, 16_384, 32_768)
+    Card {
+        Text("Context window", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+            "${tokens(context.effective)} tokens per request" + if (context.setting == 0) " (automatic)" else "",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        context.modelMax?.let { max ->
+            Muted(
+                if (context.chosen > max) "Capped by the loaded model, which accepts up to ${tokens(max)}."
+                else "The loaded model accepts up to ${tokens(max)}."
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ContextChip("Auto", context.setting == 0) { actions.setContextLength(0) }
+            presets.forEach { p -> ContextChip("${p / 1024}K", context.setting == p) { actions.setContextLength(p) } }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = custom,
+                onValueChange = { v -> custom = v.filter { it.isDigit() }.take(6) },
+                label = { Text("Custom (tokens)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = { custom.toIntOrNull()?.let(actions::setContextLength) }, enabled = custom.isNotEmpty()) { Text("Set") }
+        }
+        Muted(
+            "How much text the model sees at once: the system prompt, the whole conversation and the reply, " +
+                "counted in tokens (roughly 3/4 of a word each). Applies to the next request, no reload needed."
+        )
+        TextButton(onClick = { showHelp = !showHelp }, contentPadding = PaddingValues(0.dp)) {
+            Text(if (showHelp) "Hide details" else "Which size do I need?")
+        }
+        if (showHelp) {
+            Muted("• Chat in the WebGUI or a simple app: 4K–8K is plenty.")
+            Muted("• Coding agents (OpenCode, Cline, Continue) add long instructions and tool lists to every message, often 10,000+ tokens even when you only type \"test\". Use 16K or 32K, or they fail with \"context window\" errors.")
+            Muted("• Bigger windows need more memory, but only while a request runs and only as much as that request uses.")
+            Muted("• Long prompts are slow on a phone: the CPU reads roughly 30–100 tokens per second, so a 10,000-token prompt can wait a few minutes before the first word. Small models (0.5B–1.5B) are fastest.")
+            Muted("• Auto picks the largest size this phone's RAM handles (${tokens(context.autoTokens)} here). The model's own limit always applies.")
+        }
+    }
+}
+
+@Composable
+private fun ContextChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = LighthouseColors.Accent.copy(alpha = 0.2f),
+            selectedLabelColor = LighthouseColors.Accent,
+        ),
+    )
+}
+
+private fun tokens(n: Int): String = "%,d".format(n)
 
 @Composable
 private fun InstalledCard(model: ModelItem, actions: ModelsActions, onDelete: () -> Unit) {
@@ -326,6 +395,7 @@ private fun ModelsScreenPreview() {
                 ),
                 freeBytes = 12L shl 30,
                 gpu = GpuUi(checked = true, devices = listOf("Adreno (TM) 740 · 7.4 GB"), loadedOn = "GPU (Adreno (TM) 740, 24 layers)"),
+                context = ContextUi(setting = 16_384, autoTokens = 32_768, modelMax = 32_768),
             ),
             actions = object : ModelsActions {
                 override fun requestDownload(id: String) {}
@@ -335,6 +405,7 @@ private fun ModelsScreenPreview() {
                 override fun requestUnload(id: String) {}
                 override fun requestDelete(id: String) {}
                 override fun setGpuEnabled(enabled: Boolean) {}
+                override fun setContextLength(tokens: Int) {}
                 override fun dismissMessage() {}
             },
             onImportFile = {},

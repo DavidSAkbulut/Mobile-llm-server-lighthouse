@@ -18,6 +18,10 @@ import io.ktor.server.routing.RoutingCall
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.produce
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Writer
 import java.util.UUID
 
@@ -73,15 +77,33 @@ private suspend fun RoutingCall.streamCompletion(deps: ServerDependencies, body:
         ChatCompletionChunk(request.requestId, created = created, model = body.model,
             choices = listOf(ChatCompletionChunk.ChunkChoice(delta = delta, finishReason = finish)), usage = usage)
 
-    response.header(HttpHeaders.CacheControl, "no-cache")
-    response.header("X-Accel-Buffering", "no")
-    respondTextWriter(ContentType.Text.EventStream) {
-        sendEvent(ServerJson.encodeToString(ChatCompletionChunk.serializer(), chunk(ChatCompletionChunk.Delta(role = "assistant", content = ""))))
+    coroutineScope {
+        val events: ReceiveChannel<GenerationEvent> = produce { deps.scheduler.schedule(request).collect { send(it) } }
 
-        // If the client disconnects, the next write throws, which cancels collection and
-        // propagates down through the scheduler to the engine's cancel hook.
-        deps.scheduler.schedule(request).collect { event ->
-            when (event) {
+        // Errors found before any output (prompt too long, queue full) get a real HTTP status, so
+        // clients report them instead of retrying a 200 stream that only carries an error. Long
+        // prompts can take a while to process, so stop waiting after a moment and start the stream.
+        var first: GenerationEvent? = null
+        withTimeoutOrNull(FIRST_EVENT_WAIT_MS) {
+            for (event in events) {
+                if (event is GenerationEvent.Started) continue
+                first = event
+                break
+            }
+        }
+        (first as? GenerationEvent.Failed)?.let { f ->
+            events.cancel()
+            return@coroutineScope respondFailure(f)
+        }
+
+        response.header(HttpHeaders.CacheControl, "no-cache")
+        response.header("X-Accel-Buffering", "no")
+        respondTextWriter(ContentType.Text.EventStream) {
+            sendEvent(ServerJson.encodeToString(ChatCompletionChunk.serializer(), chunk(ChatCompletionChunk.Delta(role = "assistant", content = ""))))
+
+            // If the client disconnects, the next write throws, which cancels the producer and
+            // propagates down through the scheduler to the engine's cancel hook.
+            val handle: (GenerationEvent) -> Unit = { event -> when (event) {
                 is GenerationEvent.Token ->
                     sendEvent(ServerJson.encodeToString(ChatCompletionChunk.serializer(), chunk(ChatCompletionChunk.Delta(content = event.text))))
                 is GenerationEvent.Completed -> {
@@ -94,10 +116,24 @@ private suspend fun RoutingCall.streamCompletion(deps: ServerDependencies, body:
                 is GenerationEvent.Failed ->
                     sendEvent(ServerJson.encodeToString(ErrorResponse.serializer(), ErrorResponse.of(event.message, "server_error", event.code)))
                 is GenerationEvent.Started, is GenerationEvent.ToolCall -> Unit
-            }
+            } }
+            first?.let(handle)
+            for (event in events) handle(event)
+            sendEvent("[DONE]")
         }
-        sendEvent("[DONE]")
     }
+}
+
+private const val FIRST_EVENT_WAIT_MS = 3_000L
+
+private suspend fun RoutingCall.respondFailure(f: GenerationEvent.Failed) {
+    val (status, type) = when (f.code) {
+        "context_length_exceeded" -> HttpStatusCode.BadRequest to "invalid_request_error"
+        "queue_full" -> HttpStatusCode.ServiceUnavailable to "server_error"
+        "model_not_loaded" -> HttpStatusCode.NotFound to "invalid_request_error"
+        else -> HttpStatusCode.InternalServerError to "server_error"
+    }
+    respond(status, ErrorResponse.of(f.message, type, f.code))
 }
 
 private suspend fun RoutingCall.completeOnce(deps: ServerDependencies, body: ChatCompletionRequest, request: GenerationRequest) {
@@ -114,14 +150,7 @@ private suspend fun RoutingCall.completeOnce(deps: ServerDependencies, body: Cha
         }
     }
 
-    failure?.let { f ->
-        val status = when (f.code) {
-            "queue_full" -> HttpStatusCode.ServiceUnavailable
-            "model_not_loaded" -> HttpStatusCode.NotFound
-            else -> HttpStatusCode.InternalServerError
-        }
-        return respond(status, ErrorResponse.of(f.message, "server_error", f.code))
-    }
+    failure?.let { return respondFailure(it) }
 
     respond(
         ChatCompletionResponse(

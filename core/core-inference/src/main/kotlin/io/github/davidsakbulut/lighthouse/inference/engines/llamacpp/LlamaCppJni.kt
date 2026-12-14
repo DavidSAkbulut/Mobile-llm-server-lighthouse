@@ -39,6 +39,9 @@ internal object LlamaCppJni {
     /** Usable GPUs as "description\tmemoryBytes"; empty without a Vulkan 1.2 GPU. */
     external fun nativeGpuDevices(): Array<String>
 
+    /** Context length the model was trained with (its own upper limit). */
+    external fun nativeModelContextTrain(modelHandle: Long): Int
+
     /** True once the GPU failed to load a model; the engine then stays on the CPU. */
     external fun nativeGpuFailed(): Boolean
 
