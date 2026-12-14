@@ -37,6 +37,7 @@ The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256:
 - **Runs models on the phone** with llama.cpp, built through the NDK. Any GGUF model works.
 - **OpenAI-compatible API** on port 8080, so OpenCode, Continue, Cline and other OpenAI clients can use the phone as their model.
 - **WebGUI**: chat and server status in any browser, at `http://lighthouse.local:8080` or the phone's IP. Nothing to install on the other device. Attach text files (code, notes, CSV, JSON) with the paperclip; the model reads their text.
+- **Web search** (optional): add a [Brave Search API](https://brave.com/search/api/) key on the Server tab, then turn on **Web** next to the WebGUI message box. The phone searches, the model answers from the results and cites them, and the sources are listed under the answer. The key stays on the phone; search words go from the phone to Brave. Also available as `GET /admin/v1/search?q=...`.
 - **Model manager**:
   - Download from a curated list (Qwen2.5, Llama 3.2, Gemma 3, SmolLM2, Qwen3). Downloads resume after interruptions.
   - Or import a `.gguf` file, or download one from a link.

@@ -8,7 +8,9 @@ import io.github.davidsakbulut.lighthouse.scheduler.DefaultInferenceScheduler
 import io.github.davidsakbulut.lighthouse.server.LighthouseServer
 import io.github.davidsakbulut.lighthouse.server.ServerConfig
 import io.github.davidsakbulut.lighthouse.server.ServerDependencies
+import io.github.davidsakbulut.lighthouse.server.search.BraveSearch
 import io.github.davidsakbulut.lighthouse.service.ApiKeyStore
+import io.github.davidsakbulut.lighthouse.service.SearchKeyStore
 import io.github.davidsakbulut.lighthouse.service.ServerController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,8 @@ class AppContainer(context: Context) {
 
     val apiKeys = ApiKeyStore(context.applicationContext)
 
+    val searchKeys = SearchKeyStore(context.applicationContext)
+
     val server = LighthouseServer(
         ServerConfig(port = PORT, mdnsName = mdnsName(), apiKey = apiKeys::current),
         ServerDependencies(
@@ -42,6 +46,7 @@ class AppContainer(context: Context) {
             models = models,
             engineStatus = { listOf(engine.getStatus()) },
             modelControl = models,
+            webSearch = BraveSearch(searchKeys::current),
         ),
     )
 

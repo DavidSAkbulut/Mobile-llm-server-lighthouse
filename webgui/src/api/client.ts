@@ -33,6 +33,14 @@ export interface AdminStatus {
   queueSize: number;
   activeRequests: string[];
   engines: EngineStatus[];
+  /** True when the phone has a web search key. */
+  webSearch?: boolean;
+}
+
+export interface SearchResult {
+  title: string;
+  url: string;
+  snippet: string;
 }
 
 export interface ChatTurn {
@@ -95,6 +103,9 @@ async function getJson<T>(path: string): Promise<T> {
 
 export const fetchModels = () => getJson<{ data: { id: string }[] }>('/v1/models').then((r) => r.data.map((m) => m.id));
 export const fetchStatus = () => getJson<AdminStatus>('/admin/v1/status');
+/** Searches the web through the phone (its Brave key never reaches the browser). */
+export const searchWeb = (q: string, count = 5) =>
+  getJson<{ query: string; results: SearchResult[] }>(`/admin/v1/search?q=${encodeURIComponent(q)}&count=${count}`).then((r) => r.results);
 export const fetchAdminModels = () => getJson<ModelDescriptor[]>('/admin/v1/models');
 
 async function postAction(path: string): Promise<void> {

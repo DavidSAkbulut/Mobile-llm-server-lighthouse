@@ -60,6 +60,8 @@ class ServerDependencies(
     val engineStatus: suspend () -> List<EngineStatus>,
     /** Load/unload from the WebGUI; null where the platform cannot (the desktop dev server). */
     val modelControl: ModelControl? = null,
+    /** Web search for the WebGUI; null where the platform has none. */
+    val webSearch: io.github.davidsakbulut.lighthouse.server.search.WebSearch? = null,
     val startedAtMillis: Long = System.currentTimeMillis(),
 )
 

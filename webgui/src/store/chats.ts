@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { SearchResult } from '../api/client';
 
 /** A text file attached to a user message; its text is sent to the model with the message. */
 export interface Attachment {
@@ -10,6 +11,8 @@ export interface Message {
   role: 'user' | 'assistant';
   content: string;
   files?: Attachment[];
+  /** Web results found for this user message; sent to the model with it and shown as sources. */
+  web?: { query: string; results: SearchResult[] };
   error?: boolean;
 }
 

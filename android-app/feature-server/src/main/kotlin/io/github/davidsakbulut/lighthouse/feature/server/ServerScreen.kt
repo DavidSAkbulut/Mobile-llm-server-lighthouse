@@ -25,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -43,6 +44,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +63,7 @@ fun ServerScreen(
     onManageModels: () -> Unit,
     onApiKeyEnabled: (Boolean) -> Unit,
     onNewApiKey: () -> Unit,
+    onSearchKey: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -104,6 +107,8 @@ fun ServerScreen(
             }
 
             ApiKeyCard(state.apiKey, copied, copy, onApiKeyEnabled, onNewApiKey)
+
+            WebSearchCard(state.searchKey, onSearchKey, onOpen)
 
             SectionCard("Models") {
                 Text(
@@ -247,6 +252,49 @@ private fun ApiKeyCard(
 }
 
 @Composable
+private fun WebSearchCard(key: String?, onSave: (String) -> Unit, onOpen: (String) -> Unit) {
+    var draft by remember { mutableStateOf("") }
+    SectionCard("Web search") {
+        Text(
+            if (key == null) "Off" else "On: Brave Search, key ending in ${key.takeLast(4)}",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Muted(
+            "Lets the WebGUI look things up on the internet. Turn on \"Web\" next to the message box; " +
+                "the phone searches, and the model answers from the results with links to the sources."
+        )
+        Muted(
+            "Needs a Brave Search API key. Your search words go from " +
+                "this phone to Brave; the key never leaves the phone."
+        )
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it.trim() },
+            label = { Text(if (key == null) "Brave Search API key" else "New key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { onSave(draft); draft = "" },
+                enabled = draft.length >= 10,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = LighthouseColors.Accent),
+            ) { Text("Save key") }
+            if (key != null) {
+                OutlinedButton(onClick = { onSave("") }, modifier = Modifier.weight(1f)) {
+                    Text("Turn off", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+        TextButton(onClick = { onOpen("https://brave.com/search/api/") }) {
+            Text("Get a key at brave.com/search/api", color = LighthouseColors.Accent)
+        }
+    }
+}
+
+@Composable
 private fun UrlLine(url: String, caption: String, copied: String?, onCopy: (String) -> Unit, size: Int = 17) {
     Column(
         Modifier
@@ -302,7 +350,7 @@ private fun ServerScreenPreview() {
                 apiKey = "lh-7Kq2mXa9Rt4bWn3ZpL8cVf6HyD5sJe2u",
             ),
             onStart = {}, onStop = {}, onOpen = {}, onShare = {}, onManageModels = {},
-            onApiKeyEnabled = {}, onNewApiKey = {},
+            onApiKeyEnabled = {}, onNewApiKey = {}, onSearchKey = {},
         )
     }
 }

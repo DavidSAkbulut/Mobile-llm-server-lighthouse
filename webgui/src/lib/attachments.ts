@@ -24,8 +24,26 @@ export async function readTextFile(file: File): Promise<Attachment | string> {
   return { name: file.name, text };
 }
 
-/** What the model receives for a user message: attached files first, then the typed text. */
-export function messageForModel(m: Message): string {
+/** Web results as the model sees them, numbered so it can cite [1], [2]... */
+function webBlock(web: NonNullable<Message['web']>): string {
+  const today = new Date().toISOString().slice(0, 10);
+  if (web.results.length === 0) return `A web search for "${web.query}" (today is ${today}) found nothing. Say so if the question needs current information.`;
+  const list = web.results.map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n${r.snippet}`).join('\n\n');
+  return `Web search results for "${web.query}" (today is ${today}):\n\n${list}\n\nAnswer the question below using these results where they help, and cite them like [1]. If they do not answer it, say so.`;
+}
+
+/**
+ * What the model receives for a user message: web results, attached files, then the typed text.
+ * Only the newest message carries its web results; older answers already used theirs.
+ */
+export function messageForModel(m: Message, withWeb = false): string {
+  const parts: string[] = [];
+  if (withWeb && m.web) parts.push(webBlock(m.web));
+  parts.push(filesAndText(m));
+  return parts.filter(Boolean).join('\n\n');
+}
+
+function filesAndText(m: Message): string {
   if (!m.files?.length) return m.content;
   const blocks = m.files.map((f) => {
     const lang = LANG[f.name.split('.').pop()?.toLowerCase() ?? ''] ?? '';

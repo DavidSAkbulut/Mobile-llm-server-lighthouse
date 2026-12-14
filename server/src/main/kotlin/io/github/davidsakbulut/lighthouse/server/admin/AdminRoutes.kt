@@ -5,6 +5,8 @@ import io.github.davidsakbulut.lighthouse.model.ModelNotFoundException
 import io.github.davidsakbulut.lighthouse.server.ServerAddresses
 import io.github.davidsakbulut.lighthouse.server.ServerDependencies
 import io.github.davidsakbulut.lighthouse.server.openai.ErrorResponse
+import io.github.davidsakbulut.lighthouse.server.search.SearchException
+import io.github.davidsakbulut.lighthouse.server.search.SearchResult
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -34,7 +36,12 @@ data class AdminStatus(
     val queueSize: Int,
     val activeRequests: List<String>,
     val engines: List<EngineStatusDto>,
+    /** True when the phone has a web search key, so the WebGUI can offer "Web". */
+    val webSearch: Boolean = false,
 )
+
+@Serializable
+data class SearchResponse(val query: String, val results: List<SearchResult>)
 
 fun Route.adminRoutes(deps: ServerDependencies, addresses: () -> ServerAddresses) {
     route("/admin/v1") {
@@ -50,8 +57,28 @@ fun Route.adminRoutes(deps: ServerDependencies, addresses: () -> ServerAddresses
                     engines = deps.engineStatus().map {
                         EngineStatusDto(it.engineId, it.isReady, it.loadedModelId, it.memoryUsageBytes, it.accelerator)
                     },
+                    webSearch = deps.webSearch?.isConfigured() == true,
                 )
             )
+        }
+
+        // The key stays on the phone: the browser asks the phone, the phone asks the search API.
+        get("search") {
+            val query = call.request.queryParameters["q"]?.trim().orEmpty().take(400)
+            val count = call.request.queryParameters["count"]?.toIntOrNull()?.coerceIn(1, 10) ?: 5
+            val search = deps.webSearch
+            when {
+                query.isEmpty() -> call.respond(HttpStatusCode.BadRequest, ErrorResponse.of("Missing search query (q)", "invalid_request_error"))
+                search == null || !search.isConfigured() -> call.respond(
+                    HttpStatusCode.ServiceUnavailable,
+                    ErrorResponse.of("Web search is off. Add a Brave Search API key in the app (Server tab).", "search_not_configured"),
+                )
+                else -> try {
+                    call.respond(SearchResponse(query, search.search(query, count)))
+                } catch (e: SearchException) {
+                    call.respond(HttpStatusCode.BadGateway, ErrorResponse.of(e.message ?: "Search failed", "search_failed"))
+                }
+            }
         }
 
         get("models") {

@@ -64,7 +64,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val serverState by container.controller.state.collectAsStateWithLifecycle()
             val apiKey by container.apiKeys.key.collectAsStateWithLifecycle()
-            val server = serverState.copy(apiKey = apiKey)
+            val searchKey by container.searchKeys.key.collectAsStateWithLifecycle()
+            val server = serverState.copy(apiKey = apiKey, searchKey = searchKey)
             val models by container.models.state.collectAsStateWithLifecycle()
             var tab by rememberSaveable { mutableIntStateOf(TAB_SERVER) }
 
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
                             onManageModels = { tab = TAB_MODELS },
                             onApiKeyEnabled = container.apiKeys::setEnabled,
                             onNewApiKey = container.apiKeys::regenerate,
+                            onSearchKey = container.searchKeys::set,
                             modifier = Modifier.padding(padding),
                         )
                         else -> ModelsScreen(

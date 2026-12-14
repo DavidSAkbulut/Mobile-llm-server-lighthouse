@@ -1,17 +1,26 @@
 ﻿import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, FileText, Menu, Paperclip, Square, X } from 'lucide-react';
+import { ArrowUp, FileText, Globe, Menu, Paperclip, Square, X } from 'lucide-react';
 import clsx from 'clsx';
 import Markdown from '../components/Markdown';
-import { fetchModels, streamChatCompletion } from '../api/client';
+import { fetchModels, fetchStatus, searchWeb, streamChatCompletion } from '../api/client';
 import type { Attachment, Chat, Message } from '../store/chats';
 import { messageForModel, readTextFile } from '../lib/attachments';
 
 const MODEL_STORAGE = 'lighthouse.model';
+const WEB_STORAGE = 'lighthouse.web';
 const SUGGESTIONS = [
   'Explain how this server runs an LLM on my phone',
   'Write a Kotlin coroutine that retries a request',
   'Summarize the pros and cons of Q4_K_M quantization',
 ];
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
 
 interface Props {
   chat: Chat | null;
@@ -27,6 +36,10 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
   const [files, setFiles] = useState<Attachment[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [webAvailable, setWebAvailable] = useState(false);
+  const [webOn, setWebOn] = useState(() => localStorage.getItem(WEB_STORAGE) === '1');
+  const [searching, setSearching] = useState(false);
+  const useWeb = webOn && webAvailable;
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -43,15 +56,19 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
   // Poll so a model loaded on the phone (or on the Server page) shows up without a reload.
   useEffect(() => {
     let alive = true;
-    const refresh = () =>
+    const refresh = () => {
       fetchModels()
         .then((ids) => {
           if (!alive) return;
           setModels(ids);
-          setModelsError(ids.length ? null : 'No model is loaded — load one in the app or on the Server page.');
+          setModelsError(ids.length ? null : 'No model is loaded - load one in the app or on the Server page.');
           setModel((current) => (ids.includes(current) ? current : ids[0] ?? ''));
         })
         .catch((e: Error) => alive && setModelsError(e.message));
+      fetchStatus()
+        .then((s) => alive && setWebAvailable(!!s.webSearch))
+        .catch(() => alive && setWebAvailable(false));
+    };
     refresh();
     const timer = setInterval(refresh, 5000);
     return () => {
@@ -63,6 +80,10 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
   useEffect(() => {
     if (model) localStorage.setItem(MODEL_STORAGE, model);
   }, [model]);
+
+  useEffect(() => {
+    localStorage.setItem(WEB_STORAGE, webOn ? '1' : '0');
+  }, [webOn]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' });
@@ -99,7 +120,22 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
     abortRef.current = controller;
     setStreaming(true);
     try {
-      const turns = history.filter((m) => !m.error).map((m) => ({ role: m.role, content: messageForModel(m) }));
+      if (useWeb && content) {
+        setSearching(true);
+        try {
+          const query = content.slice(0, 400);
+          const web = { query, results: await searchWeb(query) };
+          history[history.length - 1] = { ...history[history.length - 1], web };
+          updateMessages(chatId, (ms) => ms.map((m, i) => (i === ms.length - 2 ? { ...m, web } : m)));
+        } catch (e) {
+          throw new Error(`Web search failed: ${(e as Error).message}`);
+        } finally {
+          setSearching(false);
+        }
+        if (controller.signal.aborted) return;
+      }
+      const usable = history.filter((m) => !m.error);
+      const turns = usable.map((m, i) => ({ role: m.role, content: messageForModel(m, i === usable.length - 1) }));
       for await (const delta of streamChatCompletion({ model, messages: turns, signal: controller.signal })) {
         setLast((m) => ({ ...m, content: m.content + delta }));
       }
@@ -177,8 +213,28 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
                   <div className={clsx('flex-1 min-w-0', m.error && 'text-red-400')}>
                     {m.content ? (
                       <Markdown text={m.content} />
+                    ) : searching && i === messages.length - 1 ? (
+                      <span className="flex items-center gap-2 text-sm text-lh-muted">
+                        <Globe size={15} className="animate-pulse text-lh-accent" /> Searching the web...
+                      </span>
                     ) : (
                       <span className="inline-block w-2 h-5 mt-1 bg-lh-accent animate-pulse" />
+                    )}
+                    {!m.error && messages[i - 1]?.web && messages[i - 1].web!.results.length > 0 && (
+                      <div className="mt-3 pt-2 border-t border-lh-border">
+                        <div className="text-xs text-lh-muted mb-1">Sources</div>
+                        <ol className="space-y-0.5 text-sm">
+                          {messages[i - 1].web!.results.map((r, j) => (
+                            <li key={j} className="truncate">
+                              <span className="text-lh-muted">[{j + 1}]</span>{' '}
+                              <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-lh-accent hover:underline">
+                                {r.title}
+                              </a>{' '}
+                              <span className="text-lh-muted text-xs">{hostOf(r.url)}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -244,6 +300,26 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
             title="Attach text files (code, notes, CSV, JSON). The model reads their text."
           >
             <Paperclip size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={() => webAvailable && setWebOn((on) => !on)}
+            aria-pressed={useWeb}
+            className={clsx(
+              'flex items-center gap-1 px-2 py-2 rounded-xl text-sm',
+              useWeb ? 'bg-lh-accent/15 text-lh-accent' : 'text-lh-muted hover:text-lh-text hover:bg-lh-elevated',
+              !webAvailable && 'opacity-40 cursor-not-allowed',
+            )}
+            title={
+              webAvailable
+                ? useWeb
+                  ? 'Web search is on: the phone searches the internet and the model answers from the results.'
+                  : 'Search the web before answering'
+                : 'Web search is off. Add a Brave Search API key in the app (Server tab).'
+            }
+          >
+            <Globe size={18} />
+            <span className="hidden sm:inline">Web</span>
           </button>
           <textarea
             ref={textareaRef}

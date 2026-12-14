@@ -15,6 +15,7 @@ import io.github.davidsakbulut.lighthouse.scheduler.DefaultInferenceScheduler
 import io.github.davidsakbulut.lighthouse.server.LighthouseServer
 import io.github.davidsakbulut.lighthouse.server.ServerConfig
 import io.github.davidsakbulut.lighthouse.server.ServerDependencies
+import io.github.davidsakbulut.lighthouse.server.search.BraveSearch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -84,6 +85,11 @@ fun main() {
         scheduler = DefaultInferenceScheduler(resolveEngine = { id -> engine.takeIf { id == DEMO_MODEL } }),
         models = models,
         engineStatus = { listOf(engine.getStatus()) },
+        // LIGHTHOUSE_BRAVE_KEY turns on web search; LIGHTHOUSE_BRAVE_ENDPOINT points it at a mock.
+        webSearch = BraveSearch(
+            apiKey = { System.getenv("LIGHTHOUSE_BRAVE_KEY") },
+            endpoint = System.getenv("LIGHTHOUSE_BRAVE_ENDPOINT") ?: "https://api.search.brave.com/res/v1/web/search",
+        ),
     )
     // A different mDNS name than the phone: the same name would answer lighthouse.local with this
     // computer's address, and other machines cache that answer after the dev server stops.

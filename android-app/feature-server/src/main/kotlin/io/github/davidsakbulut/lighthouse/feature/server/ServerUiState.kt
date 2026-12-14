@@ -12,6 +12,8 @@ data class ServerUiState(
     val error: String? = null,
     /** Required by /v1 and /admin when set; null means the API is open to the network. */
     val apiKey: String? = null,
+    /** Brave Search API key; null means web search is off. */
+    val searchKey: String? = null,
 ) {
     enum class Status { Stopped, Starting, Running }
 
