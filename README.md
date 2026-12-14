@@ -12,14 +12,14 @@
 <p align="center">
   <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/latest"><b>⬇ Download the latest APK</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.4.0/Lighthouse-v1.4.0-arm64.apk">v1.4.0 (13.8 MB)</a>
+  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.4.1/Lighthouse-v1.4.1-arm64.apk">v1.4.1 (13.8 MB)</a>
 </p>
 
 ---
 
 ## Download and install
 
-1. Download **[Lighthouse-v1.4.0-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.4.0/Lighthouse-v1.4.0-arm64.apk)** on the phone
+1. Download **[Lighthouse-v1.4.1-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.4.1/Lighthouse-v1.4.1-arm64.apk)** on the phone
    (all versions: [Releases](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases)).
 2. Open it and allow installs from your browser or file manager when Android asks.
 3. In the app, open **Models** and download **Qwen2.5 0.5B Instruct** (468 MB) to start.
@@ -30,7 +30,7 @@
 The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256 (from v1.4.0 on):
 `5a7e99d95792ab639125d5c151c84aacf8f8e504dcdc5e9ca4b74467f7509696`
 
-**Coming from v1.3.0 or older?** v1.4.0 is signed with a new key, so Android will not install it over an older version. Uninstall the old Lighthouse first (its downloaded models and settings are removed with it), then install v1.4.0.
+**Coming from v1.3.0 or older?** v1.4.0 is signed with a new key, so Android will not install it over an older version. Uninstall the old Lighthouse first (its downloaded models and settings are removed with it), then install the new version. v1.4.0 updates to v1.4.1 directly.
 
 ---
 
@@ -256,6 +256,10 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] Big attachments (up to 20 MB) cut to the parts matching the question
 - [x] CPU variants picked at runtime (dotprod, fp16, i8mm): about 2x faster prompt reading on recent phones
 - [x] Long prompts read in slices: Stop works while a prompt is being read; mild repeat penalty
+
+**Done in v1.4.1**
+- [x] Chat tab keeps its conversations, model and settings when the server port changes (they were tied to the port before)
+- [x] The chat page reloads by itself while the server opens a new port
 
 **Next**
 - [x] OpenCL GPU backend for Adreno GPUs without Vulkan 1.2 (experimental, opt-in); flash attention off there (the Adreno OpenCL compiler crashes on it); a short GPU warm-up at load so a driver crash happens inside the guarded load
