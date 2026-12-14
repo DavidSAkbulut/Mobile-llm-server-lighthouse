@@ -6,6 +6,7 @@ import { fetchAdminModels, fetchModels, fetchStatus, searchWeb, streamChatComple
 import type { Attachment, Chat, Message } from '../store/chats';
 import { messageForModel, readTextFile } from '../lib/attachments';
 import { fileBudget, fitFiles } from '../lib/excerpts';
+import * as storage from '../lib/storage';
 
 const MODEL_STORAGE = 'lighthouse.model';
 const WEB_STORAGE = 'lighthouse.web';
@@ -44,14 +45,14 @@ interface Props {
 
 export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props) {
   const [models, setModels] = useState<string[]>([]);
-  const [model, setModel] = useState(() => localStorage.getItem(MODEL_STORAGE) ?? '');
+  const [model, setModel] = useState(() => storage.getItem(MODEL_STORAGE) ?? '');
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [webAvailable, setWebAvailable] = useState(false);
-  const [webOn, setWebOn] = useState(() => localStorage.getItem(WEB_STORAGE) === '1');
+  const [webOn, setWebOn] = useState(() => storage.getItem(WEB_STORAGE) === '1');
   const [searching, setSearching] = useState(false);
   const useWeb = webOn && webAvailable;
   const [streaming, setStreaming] = useState(false);
@@ -94,11 +95,11 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
   }, []);
 
   useEffect(() => {
-    if (model) localStorage.setItem(MODEL_STORAGE, model);
+    if (model) storage.setItem(MODEL_STORAGE, model);
   }, [model]);
 
   useEffect(() => {
-    localStorage.setItem(WEB_STORAGE, webOn ? '1' : '0');
+    storage.setItem(WEB_STORAGE, webOn ? '1' : '0');
   }, [webOn]);
 
   useEffect(() => {

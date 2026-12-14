@@ -24,6 +24,7 @@ class ChatWebView(
     context: Context,
     background: Int,
     private val apiKey: () -> String?,
+    private val storage: ChatStorage,
     private val pickFiles: (WebChromeClient.FileChooserParams, ValueCallback<Array<Uri>>) -> Boolean,
 ) {
     val view: WebView = WebView(context).apply {
@@ -48,6 +49,9 @@ class ChatWebView(
 
     private var loadedUrl: String? = null
 
+    /** Tries left to load the page while the server is (re)opening its port. */
+    private var retriesLeft = 0
+
     /** Origin of the server's page ("http://127.0.0.1:8080"); the only one trusted with the key. */
     @Volatile private var allowedOrigin: String? = null
 
@@ -59,8 +63,14 @@ class ChatWebView(
         if (url != loadedUrl) {
             loadedUrl = url
             allowedOrigin = originOf(Uri.parse(url))
+            retriesLeft = MAX_RETRIES
             view.loadUrl(url)
         }
+    }
+
+    private fun trusted(): Boolean {
+        val allowed = allowedOrigin
+        return allowed != null && pageOrigin == allowed
     }
 
     /** Frees the WebView; call once when the activity is finishing. */
@@ -74,9 +84,18 @@ class ChatWebView(
     private inner class Bridge {
         /** The key, but only for this app's own server page (not another port or origin). */
         @JavascriptInterface
-        fun apiKey(): String {
-            val allowed = allowedOrigin
-            return if (allowed != null && pageOrigin == allowed) this@ChatWebView.apiKey().orEmpty() else ""
+        fun apiKey(): String = if (trusted()) this@ChatWebView.apiKey().orEmpty() else ""
+
+        /** Saved chat data that survives a port change (see [ChatStorage]); null when absent. */
+        @JavascriptInterface
+        fun storageGet(key: String): String? = if (trusted()) storage.get(key) else null
+
+        @JavascriptInterface
+        fun storageSet(key: String, value: String): Boolean = trusted() && storage.set(key, value)
+
+        @JavascriptInterface
+        fun storageRemove(key: String) {
+            if (trusted()) storage.remove(key)
         }
     }
 
@@ -98,14 +117,30 @@ class ChatWebView(
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            // The server was not there (yet): load again the next time the chat is shown.
-            if (request.isForMainFrame) loadedUrl = null
+            if (!request.isForMainFrame) return
+            val url = loadedUrl
+            if (url != null && retriesLeft > 0) {
+                // The server may still be opening the new port: try again shortly.
+                retriesLeft--
+                view.postDelayed({ if (loadedUrl == url) view.loadUrl(url) }, RETRY_DELAY_MS)
+            } else {
+                // Give up for now; load again the next time the chat is shown.
+                loadedUrl = null
+            }
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            // Back must not lead to the page of a port that is closed now.
+            if (url != null && originOf(Uri.parse(url)) == allowedOrigin) view.clearHistory()
         }
     }
 
     companion object {
         const val LOCAL_HOST = "127.0.0.1"
         fun urlFor(port: Int) = "http://$LOCAL_HOST:$port/"
+
+        private const val MAX_RETRIES = 10
+        private const val RETRY_DELAY_MS = 1_000L
 
         private fun originOf(uri: Uri): String? =
             if (uri.scheme == null || uri.host == null) null else "${uri.scheme}://${uri.host}:${uri.port}"

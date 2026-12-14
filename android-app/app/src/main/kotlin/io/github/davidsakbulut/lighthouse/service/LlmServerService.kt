@@ -28,6 +28,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -55,7 +58,6 @@ class LlmServerService : Service() {
         }
         if (intent?.action == ACTION_RESTART && running) {
             // New port: close the old listener, then open the new one in the same service.
-            serverJob?.cancel()
             startInForeground(buildNotification(null)) // each startForegroundService call needs this
             notifiedUrl = null
             startServer(stopOld = true)
@@ -73,7 +75,11 @@ class LlmServerService : Service() {
     private fun startServer(stopOld: Boolean = false) {
         val container = appContainer
         container.controller.update { it.copy(status = ServerUiState.Status.Starting, error = null) }
+        val previous = serverJob
         serverJob = scope.launch {
+            // The old loop must be gone before the new server exists, or its last publish could
+            // report "Running" for a port that is not open yet.
+            previous?.cancelAndJoin()
             if (stopOld) runCatching { container.server.stop() }
             val server = container.serverForCurrentPort()
             // The chat page and the Server tab follow this port: after a port change while
@@ -109,12 +115,17 @@ class LlmServerService : Service() {
 
     private suspend fun publishState() {
         val container = appContainer
-        val addresses = container.server.addresses()
+        val server = container.server
+        // Between a port change and the new listener opening, nothing is running yet.
+        if (!server.isStarted) return
+        val addresses = server.addresses()
         val models = runCatching { container.models.listModels() }.getOrDefault(emptyList())
+        currentCoroutineContext().ensureActive()
+        if (container.server !== server || !server.isStarted) return
         container.controller.update {
             it.copy(
                 status = ServerUiState.Status.Running,
-                port = container.server.port,
+                port = server.port,
                 hostnameUrl = addresses.hostnameUrl,
                 ipUrls = addresses.ipUrls,
                 installedModels = models.size,

@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import io.github.davidsakbulut.lighthouse.chat.ChatScreen
+import io.github.davidsakbulut.lighthouse.chat.ChatStorage
 import io.github.davidsakbulut.lighthouse.chat.ChatWebView
 import io.github.davidsakbulut.lighthouse.design.LighthouseColors
 import io.github.davidsakbulut.lighthouse.design.LighthouseTheme
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
             context = this,
             background = LighthouseColors.Background.toArgb(),
             apiKey = appContainer.apiKeys::current,
+            storage = ChatStorage(java.io.File(filesDir, "chat")),
             pickFiles = ::openFilePicker,
         )
     }

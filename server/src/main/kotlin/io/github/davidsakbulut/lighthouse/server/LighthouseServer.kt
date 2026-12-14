@@ -69,9 +69,12 @@ class LighthouseServer(
     private val config: ServerConfig,
     private val deps: ServerDependencies,
 ) {
-    private var server: EmbeddedServer<*, *>? = null
+    @Volatile private var server: EmbeddedServer<*, *>? = null
 
     val port: Int get() = config.port
+
+    /** True from a successful [start] until [stop]. */
+    val isStarted: Boolean get() = server != null
     private val mdns = config.mdnsName?.let { MdnsAdvertiser(it, config.port, "LLM-Mobile-Lighthouse") }
     private val mdnsExecutor = Executors.newSingleThreadExecutor { Thread(it, "lighthouse-mdns").apply { isDaemon = true } }
     @Volatile private var advertisedIp: String? = null

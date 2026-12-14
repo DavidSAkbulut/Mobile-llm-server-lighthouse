@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { SearchResult } from '../api/client';
+import * as storage from '../lib/storage';
 
 /** A text file attached to a user message; its text is sent to the model with the message. */
 export interface Attachment {
@@ -29,7 +30,7 @@ const STORAGE_KEY = 'lighthouse.chats';
 
 function load(): Chat[] {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+    return JSON.parse(storage.getItem(STORAGE_KEY) ?? '[]');
   } catch {
     return [];
   }
@@ -46,13 +47,13 @@ function titleFrom(messages: Message[]): string {
   return first ? first.slice(0, 48) : 'New chat';
 }
 
-/** Conversations live in the browser (localStorage), like Open WebUI's local mode. */
+/** Conversations live on the device (localStorage, or the app's own storage in the Chat tab), like Open WebUI's local mode. */
 export function useChats() {
   const [chats, setChats] = useState<Chat[]>(load);
   const [activeId, setActiveId] = useState<string | null>(() => load()[0]?.id ?? null);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
+    storage.setItem(STORAGE_KEY, JSON.stringify(chats));
   }, [chats]);
 
   const newChat = useCallback(() => setActiveId(null), []);
