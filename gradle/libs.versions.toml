@@ -15,6 +15,8 @@ kotlinxCoroutines = "1.9.0"
 coil = "2.7.0"
 datastore = "1.1.1"
 slf4j = "2.0.16"
+jmdns = "3.6.5"
+zxing = "3.5.4"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -59,6 +61,9 @@ coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coi
 datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 
 slf4j-simple = { group = "org.slf4j", name = "slf4j-simple", version.ref = "slf4j" }
+jmdns = { group = "org.jmdns", name = "jmdns", version.ref = "jmdns" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

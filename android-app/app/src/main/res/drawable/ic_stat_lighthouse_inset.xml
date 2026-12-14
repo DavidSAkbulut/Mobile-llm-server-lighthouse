@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stencil sized for the 108dp adaptive-icon canvas (themed icons on Android 13+). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_stat_lighthouse"
+    android:inset="30%" />

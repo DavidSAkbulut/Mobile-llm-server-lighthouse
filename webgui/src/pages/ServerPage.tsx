@@ -99,6 +99,12 @@ export default function ServerPage({ onOpenSidebar }: { onOpenSidebar: () => voi
               <h2 className="font-semibold">Open on another device</h2>
               <p className="text-sm text-lh-muted mt-1">Devices on the same Wi-Fi can open the WebGUI at:</p>
               <div className="mt-2 space-y-2">
+                {status?.hostnameUrl && (
+                  <>
+                    <CopyRow text={status.hostnameUrl} copied={copied === status.hostnameUrl} onCopy={copy} />
+                    <p className="text-xs text-lh-muted">Name works on computers, Macs and iPhones. On Android phones use the IP below.</p>
+                  </>
+                )}
                 {(status?.urls.length ? status.urls : [window.location.origin]).map((url) => (
                   <CopyRow key={url} text={url} copied={copied === url} onCopy={copy} />
                 ))}

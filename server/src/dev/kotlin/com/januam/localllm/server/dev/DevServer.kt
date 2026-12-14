@@ -86,8 +86,11 @@ fun main() {
         engineStatus = { listOf(engine.getStatus()) },
     )
     val server = LighthouseServer(ServerConfig(port = 8080, apiKey = apiKey), deps)
+    server.start()
     println("LLM-Mobile-Lighthouse dev server" + if (apiKey != null) " (API key required)" else "")
     println("  Local:   http://localhost:8080")
-    server.reachableUrls().forEach { println("  Network: $it") }
-    server.start(wait = true)
+    server.addresses().ipUrls.forEach { println("  Network: $it") }
+    Thread.sleep(3_000) // mDNS probing
+    server.addresses().hostnameUrl?.let { println("  Name:    $it") }
+    Thread.currentThread().join()
 }

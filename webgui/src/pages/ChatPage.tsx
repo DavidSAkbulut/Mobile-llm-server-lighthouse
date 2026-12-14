@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Menu, Square } from 'lucide-react';
 import clsx from 'clsx';
 import Markdown from '../components/Markdown';
@@ -110,10 +110,10 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
       <main className="flex-1 overflow-y-auto">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center gap-6 px-4 text-center">
-            <img src="/favicon.svg" alt="" className="w-16 h-16 rounded-2xl" />
+            <img src="/emblem.png" alt="" className="w-16 h-16 rounded-full" />
             <div>
               <h1 className="text-2xl font-semibold">How can I help?</h1>
-              <p className="text-sm text-lh-muted mt-1">Running locally on your device — nothing leaves your network.</p>
+              <p className="text-sm text-lh-muted mt-1">Running locally on your device â€” nothing leaves your network.</p>
             </div>
             <div className="grid gap-2 w-full max-w-xl sm:grid-cols-3">
               {SUGGESTIONS.map((s) => (
@@ -139,7 +139,7 @@ export default function ChatPage({ chat, updateMessages, onOpenSidebar }: Props)
                 </div>
               ) : (
                 <div key={i} className="flex gap-3">
-                  <img src="/favicon.svg" alt="" className="w-7 h-7 rounded-lg mt-1 shrink-0" />
+                  <img src="/emblem.png" alt="" className="w-7 h-7 rounded-full mt-1 shrink-0" />
                   <div className={clsx('flex-1 min-w-0', m.error && 'text-red-400')}>
                     {m.content ? (
                       <Markdown text={m.content} />

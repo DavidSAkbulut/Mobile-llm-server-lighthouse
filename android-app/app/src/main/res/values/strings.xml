@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lighthouse</string>
+    <string name="channel_server">Local server</string>
+    <string name="notification_title">LLM-Mobile-Lighthouse is running</string>
+    <string name="notification_open">Open %1$s on another device</string>
+    <string name="notification_starting">Starting the server…</string>
+    <string name="action_stop">Stop</string>
+</resources>

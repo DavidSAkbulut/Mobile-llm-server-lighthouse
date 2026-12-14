@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import clsx from 'clsx';
 import { KeyRound, MessageSquare, Plus, Server, Trash2, X } from 'lucide-react';
@@ -27,7 +27,7 @@ export default function Sidebar({ chats, activeId, onSelect, onNew, onDelete, on
   return (
     <aside className="flex flex-col w-72 h-full bg-lh-sidebar border-r border-lh-border">
       <div className="flex items-center gap-3 px-4 h-14 border-b border-lh-border">
-        <img src="/favicon.svg" alt="" className="w-8 h-8 rounded-lg" />
+        <img src="/emblem.png" alt="" className="w-8 h-8 rounded-full" />
         <div className="flex-1 min-w-0">
           <div className="text-sm font-semibold truncate">LLM-Mobile-Lighthouse</div>
           <div className="text-[11px] text-lh-muted">Local AI on your network</div>

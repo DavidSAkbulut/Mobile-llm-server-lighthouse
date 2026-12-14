@@ -16,23 +16,16 @@ dependencyResolutionManagement {
 
 rootProject.name = "android-local-llm-server"
 
-// Android app modules
+// Android app modules (feature-chat, -models, -admin, -settings come later)
 include(":android-app:app")
-include(":android-app:feature-chat")
-include(":android-app:feature-models")
 include(":android-app:feature-server")
-include(":android-app:feature-admin")
-include(":android-app:feature-settings")
-include(":android-app:core-ui")
 include(":android-app:core-design")
 
-// Core modules (platform-agnostic)
+// Core modules (platform-agnostic JVM)
 include(":core:core-inference")
 include(":core:core-model")
 include(":core:core-scheduler")
-include(":core:core-session")
 include(":core:core-network")
-include(":core:core-storage")
 
 // Server module
 include(":server")

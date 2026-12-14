@@ -1,48 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Network permissions for LAN API server and model downloads -->
+    <!-- LAN API server, mDNS (lighthouse.local) and model downloads -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-
-    <!-- Keep CPU awake during inference -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- Storage for downloaded models (Android 13+ uses READ_MEDIA_* instead) -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="29" />
-
-    <!-- Foreground service: llama.cpp inference + Ktor server -->
+    <!-- The server runs as a foreground service; specialUse because dataSync is capped at
+         6 h/day on Android 15 and a local API server has to stay up indefinitely. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-
-    <!-- Post notifications (Android 13+) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- mDNS for Mesh v2.0 node discovery -->
-    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
     <application
         android:name=".LighthouseApplication"
-        android:allowBackup="true"
-        android:dataExtractionRules="@xml/data_extraction_rules"
-        android:fullBackupContent="@xml/backup_rules"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.LlmMobileLighthouse"
-        android:largeHeap="true"
-        android:hardwareAccelerated="true">
+        android:largeHeap="true">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.LlmMobileLighthouse"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -50,11 +35,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Foreground service that keeps the LLM server alive -->
         <service
             android:name=".service.LlmServerService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local network LLM inference server (OpenAI-compatible API + WebGUI) used by other devices on the same Wi-Fi" />
+        </service>
 
     </application>
 

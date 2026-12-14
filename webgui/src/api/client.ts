@@ -26,6 +26,7 @@ export interface EngineStatus {
 
 export interface AdminStatus {
   name: string;
+  hostnameUrl?: string;
   urls: string[];
   uptimeSeconds: number;
   queueSize: number;
