@@ -1,0 +1,56 @@
+# Android
+*.iml
+.gradle/
+local.properties
+.idea/
+*.keystore
+!debug.keystore
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+google-services.json
+
+# NDK / C++
+*.so
+*.o
+*.a
+CMakeFiles/
+CMakeCache.txt
+
+# Kotlin
+*.class
+kotlin/
+out/
+
+# Node / React WebGUI
+webgui/node_modules/
+webgui/dist/
+webgui/.env
+webgui/.env.local
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+
+# IntelliJ / Android Studio
+*.iws
+*.ipr
+.idea/
+
+# Gradle wrapper JARs (keep the wrapper properties)
+gradle/wrapper/gradle-wrapper.jar
+
+# Model files (never commit LLM weights)
+*.gguf
+*.bin
+*.safetensors
+*.ggml
+models/
+
+# Logs
+*.log
