@@ -13,6 +13,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
 import io.ktor.server.response.respondTextWriter
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingCall
@@ -163,13 +164,19 @@ internal suspend fun RoutingCall.streamEvents(
 private const val FIRST_EVENT_WAIT_MS = 3_000L
 
 internal suspend fun RoutingCall.respondFailure(code: String, message: String) {
+    val reply = failureReply(code, message)
+    respondText(reply.json, ContentType.Application.Json, reply.status)
+}
+
+/** The OpenAI-style error for an engine failure [code], with its HTTP status. */
+internal fun failureReply(code: String, message: String): JsonReply {
     val (status, type) = when (code) {
         "context_length_exceeded", "invalid_input", "unsupported_model" -> HttpStatusCode.BadRequest to "invalid_request_error"
         "queue_full" -> HttpStatusCode.ServiceUnavailable to "server_error"
         "model_not_loaded" -> HttpStatusCode.NotFound to "invalid_request_error"
         else -> HttpStatusCode.InternalServerError to "server_error"
     }
-    respond(status, ErrorResponse.of(message, type, code))
+    return JsonReply(status, ServerJson.encodeToString(ErrorResponse.serializer(), ErrorResponse.of(message, type, code)))
 }
 
 private suspend fun RoutingCall.respondFailure(f: GenerationEvent.Failed) = respondFailure(f.code, f.message)
@@ -196,11 +203,11 @@ internal suspend fun Flow<GenerationEvent>.collectAll(): Collected {
     return Collected(text.toString(), usage, failure, finish)
 }
 
-private suspend fun RoutingCall.completeChat(events: Flow<GenerationEvent>, body: ChatCompletionRequest, request: GenerationRequest) {
-    val result = events.collectAll()
-    result.failure?.let { return respondFailure(it) }
-    respond(
-        ChatCompletionResponse(
+private suspend fun RoutingCall.completeChat(events: Flow<GenerationEvent>, body: ChatCompletionRequest, request: GenerationRequest) =
+    respondWhenReady {
+        val result = events.collectAll()
+        result.failure?.let { return@respondWhenReady failureReply(it.code, it.message) }
+        JsonReply(HttpStatusCode.OK, ServerJson.encodeToString(ChatCompletionResponse.serializer(), ChatCompletionResponse(
             id = request.requestId,
             created = System.currentTimeMillis() / 1000,
             model = body.model,
@@ -211,9 +218,8 @@ private suspend fun RoutingCall.completeChat(events: Flow<GenerationEvent>, body
                 )
             ),
             usage = result.usage,
-        )
-    )
-}
+        )))
+    }
 
 private fun Writer.sendEvent(data: String) {
     write("data: ")

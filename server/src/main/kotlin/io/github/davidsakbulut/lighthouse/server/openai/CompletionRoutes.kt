@@ -7,6 +7,7 @@ import io.github.davidsakbulut.lighthouse.inference.l2Normalize
 import io.github.davidsakbulut.lighthouse.server.ServerDependencies
 import io.github.davidsakbulut.lighthouse.server.ServerJson
 import io.ktor.server.request.receive
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
 import io.ktor.server.routing.RoutingCall
 import kotlinx.serialization.json.JsonArray
@@ -70,17 +71,18 @@ internal suspend fun RoutingCall.handleCompletion(deps: ServerDependencies) {
         return
     }
 
-    val result = events.collectAll()
-    result.failure?.let { return respondFailure(it.code, it.message) }
-    respond(
-        CompletionResponse(
+    respondWhenReady {
+        val result = events.collectAll()
+        result.failure?.let { return@respondWhenReady failureReply(it.code, it.message) }
+        val response = CompletionResponse(
             id = request.requestId,
             created = created,
             model = body.model,
             choices = listOf(CompletionChoice(text = echoed + result.text, finishReason = finishReason(result.usage, request.maxTokens, result.finishReason))),
             usage = result.usage,
         )
-    )
+        JsonReply(HttpStatusCode.OK, ServerJson.encodeToString(CompletionResponse.serializer(), response))
+    }
 }
 
 /** POST /v1/embeddings: one normalized vector per input string, from the loaded model. */
