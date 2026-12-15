@@ -16,6 +16,7 @@ import io.github.davidsakbulut.lighthouse.feature.models.ModelsActions
 import io.github.davidsakbulut.lighthouse.feature.models.ModelsUiState
 import io.github.davidsakbulut.lighthouse.inference.Accelerator
 import io.github.davidsakbulut.lighthouse.inference.InferenceEngine
+import io.github.davidsakbulut.lighthouse.inference.LayerSplit
 import io.github.davidsakbulut.lighthouse.inference.ModelLoadConfig
 import io.github.davidsakbulut.lighthouse.inference.ModelLoadResult
 import io.github.davidsakbulut.lighthouse.model.ModelControl
@@ -345,6 +346,13 @@ class ModelManager(
 
     override suspend fun getModel(id: String): ModelDescriptor? = listModels().firstOrNull { it.id == id }
 
+    /**
+     * Decides whether a model runs partly on other phones of the mesh: given the file size and
+     * whether it fits here alone, returns the split or null. Set by the app when mesh is on.
+     */
+    @Volatile
+    var splitPlanner: (suspend (fileBytes: Long, fitsHere: Boolean) -> LayerSplit?)? = null
+
     /** Loads the model that was loaded last time, so a restart brings the server back as it was. */
     suspend fun restoreLastLoaded() {
         val id = prefs.getString(KEY_LAST_LOADED, null) ?: return
@@ -362,14 +370,22 @@ class ModelManager(
             context.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
         }
         // llama.cpp memory-maps the weights; above ~60% of RAM the system kills the app instead.
-        if (file.length() > memory.totalMem * MAX_RAM_SHARE) {
+        val budget = memory.totalMem * MAX_RAM_SHARE
+        val fits = file.length() <= budget
+        val split = splitPlanner?.let { plan -> runCatching { plan(file.length(), fits) }.getOrNull() }
+        if (split == null && !fits) {
             return Result.failure(
                 IllegalStateException("${file.name} (${gb(file.length())}) is too large for this phone's ${gb(memory.totalMem)} RAM.")
             )
         }
+        if (split != null && file.length() * (1 - split.remoteShare) > budget) {
+            return Result.failure(
+                IllegalStateException("${file.name} (${gb(file.length())}) is too large even split across the mesh.")
+            )
+        }
 
         loadingId.value = id
-        val onGpu = gpu.value.enabled && gpuDevices.isNotEmpty()
+        val onGpu = split == null && gpu.value.enabled && gpuDevices.isNotEmpty()
         // commit(), not apply(): the flag must be on disk before native code can crash the process.
         if (onGpu) prefs.edit().putBoolean(KEY_GPU_LOAD_PENDING, true).commit()
         try {
@@ -380,7 +396,8 @@ class ModelManager(
                     contextLength = contextLength,
                     gpuLayers = if (onGpu) -1 else 0,
                     threads = threadCount(),
-                    draftCandidates = if (draft.value.enabled && !onGpu) {
+                    split = split,
+                    draftCandidates = if (draft.value.enabled && !onGpu && split == null) {
                         draftCandidates(file, files.value, memory.totalMem).map { it.absolutePath }
                     } else {
                         emptyList()
@@ -394,7 +411,9 @@ class ModelManager(
                     gpu.update { it.copy(loadedOn = engine.getStatus().accelerator) }
                     val limit = engine.modelContextLimit()
                     ctx.update { it.copy(modelMax = limit) }
-                    prefs.edit().putString(KEY_LAST_LOADED, id).apply()
+                    // A split model needs the other phones; never reload it on its own at start-up.
+                    if (split == null) prefs.edit().putString(KEY_LAST_LOADED, id).apply()
+                    else prefs.edit().remove(KEY_LAST_LOADED).apply()
                     Result.success(Unit)
                 }
                 is ModelLoadResult.Error -> {

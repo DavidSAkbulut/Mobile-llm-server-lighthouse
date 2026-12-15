@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Chat tab opens the phone's own server over plain http on 127.0.0.1; everything else stays https-only. -->
+<!--
+  Plain http only to the phone's own server (the Chat tab). Everything else must be https: the
+  internet calls use https URLs, and the Wi-Fi mesh between phones runs over TLS with certificates
+  each phone proves with the mesh key (MeshTls), so it needs no exception here.
+-->
 <network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">localhost</domain>

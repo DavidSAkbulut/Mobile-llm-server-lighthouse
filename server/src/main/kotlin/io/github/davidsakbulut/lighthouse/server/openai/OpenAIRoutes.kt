@@ -10,7 +10,15 @@ import io.github.davidsakbulut.lighthouse.server.ServerJson
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.request.receive
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.request.receiveText
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshHeaders
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshNode
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshRoute
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshRouter
+import io.github.davidsakbulut.lighthouse.server.mesh.PeerForwarder
+import io.github.davidsakbulut.lighthouse.server.mesh.isMeshVerified
+import kotlinx.serialization.SerializationException
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
@@ -28,20 +36,23 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Writer
 import java.util.UUID
 
-fun Route.openAIRoutes(deps: ServerDependencies) {
+fun Route.openAIRoutes(deps: ServerDependencies, mesh: MeshNode? = null) {
+    val forwarder = mesh?.let { PeerForwarder(it) }
     route("/v1") {
         get("models") {
-            call.respond(ModelList(data = deps.models.listModels().filter { it.isServed() }.map { it.toModelObject() }))
+            call.respond(ModelList(data = servedModelIds(deps, mesh).map { ModelObject(id = it) }))
         }
 
         get("models/{id}") {
-            val model = deps.models.getModel(call.parameters["id"]!!)?.takeIf { it.isServed() }
-                ?: return@get call.respondModelNotFound(call.parameters["id"]!!)
-            call.respond(model.toModelObject())
+            val id = call.parameters["id"]!!
+            if (id !in servedModelIds(deps, mesh)) return@get call.respondModelNotFound(id)
+            call.respond(ModelObject(id = id))
         }
 
         post("chat/completions") {
-            val body = call.receive<ChatCompletionRequest>()
+            val raw = call.receiveText()
+            var body = decodeBody(ChatCompletionRequest.serializer(), raw)
+            body = body.copy(model = call.meshDispatch(mesh, forwarder, "/v1/chat/completions", raw, body.model) ?: return@post)
             deps.models.getModel(body.model)?.takeIf { it.isServed() }
                 ?: return@post call.respondModelNotFound(body.model)
             val stops = body.stop.stopSequences() ?: return@post call.respondInvalid(STOP_ERROR, "stop")
@@ -55,8 +66,18 @@ fun Route.openAIRoutes(deps: ServerDependencies) {
             }
         }
 
-        post("completions") { call.handleCompletion(deps) }
-        post("embeddings") { call.handleEmbeddings(deps) }
+        post("completions") {
+            val raw = call.receiveText()
+            val body = decodeBody(CompletionRequest.serializer(), raw)
+            val model = call.meshDispatch(mesh, forwarder, "/v1/completions", raw, body.model) ?: return@post
+            call.handleCompletion(deps, body.copy(model = model))
+        }
+        post("embeddings") {
+            val raw = call.receiveText()
+            val body = decodeBody(EmbeddingsRequest.serializer(), raw)
+            val model = call.meshDispatch(mesh, forwarder, "/v1/embeddings", raw, body.model) ?: return@post
+            call.handleEmbeddings(deps, body.copy(model = model))
+        }
         post("tokenize") { call.respondNotImplemented() }
     }
 }
@@ -75,7 +96,48 @@ internal suspend fun RoutingCall.requireServedModel(deps: ServerDependencies, mo
 
 private fun ModelDescriptor.isServed() = loaded && apiEnabled
 
-private fun ModelDescriptor.toModelObject() = ModelObject(id = id)
+/** Parses an OpenAI request body; malformed JSON is a 400, as Ktor's receive() made it. */
+internal fun <T> decodeBody(serializer: kotlinx.serialization.KSerializer<T>, raw: String): T = try {
+    ServerJson.decodeFromString(serializer, raw)
+} catch (e: SerializationException) {
+    throw BadRequestException(e.message ?: "Invalid JSON body", e)
+} catch (e: IllegalArgumentException) {
+    throw BadRequestException(e.message ?: "Invalid JSON body", e)
+}
+
+/**
+ * Sends the request to a less busy phone when the mesh says so. Returns the model to serve here,
+ * or null when a peer answered. A signed request from a peer is always served here, so nothing
+ * travels in circles; a peer that is gone or lost the model is skipped and the next is tried.
+ */
+private suspend fun RoutingCall.meshDispatch(
+    mesh: MeshNode?, forwarder: PeerForwarder?, path: String, raw: String, model: String,
+): String? {
+    if (mesh == null || forwarder == null) return model
+    if (request.headers[MeshHeaders.HOP] != null && isMeshVerified()) return model
+    val failed = mutableSetOf<String>()
+    repeat(MAX_PEER_TRIES) {
+        when (val route = mesh.route(model, failed)) {
+            is MeshRoute.Local -> return route.model
+            MeshRoute.NotFound -> return model
+            is MeshRoute.Remote -> when (forwarder.forward(this, path, raw, route)) {
+                PeerForwarder.Result.ANSWERED -> return null
+                PeerForwarder.Result.UNREACHABLE, PeerForwarder.Result.NO_MODEL -> failed += route.peer.status.id
+            }
+        }
+    }
+    return model
+}
+
+private const val MAX_PEER_TRIES = 3
+
+/** This phone's models, then the mesh's, then "mesh" itself when any model is there to pick. */
+private suspend fun servedModelIds(deps: ServerDependencies, mesh: MeshNode?): List<String> {
+    val local = deps.models.listModels().filter { it.isServed() }.map { it.id }
+    if (mesh == null) return local
+    val all = (local + mesh.meshModels()).distinct()
+    return if (all.isEmpty()) all else all + MeshRouter.ANY_MODEL
+}
 
 internal fun newId(prefix: String) = prefix + UUID.randomUUID().toString().replace("-", "").take(24)
 

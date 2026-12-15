@@ -68,6 +68,7 @@ fun ServerScreen(
     onWebSearchEnabled: (Boolean) -> Unit,
     onPort: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    meshActions: MeshActions = MeshActions(),
 ) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf<String?>(null) }
@@ -112,6 +113,8 @@ fun ServerScreen(
             PortCard(state.port, running = state.status != ServerUiState.Status.Stopped, onPort)
 
             ApiKeyCard(state.apiKey, copied, copy, onApiKeyEnabled, onNewApiKey)
+
+            MeshCard(state.mesh, running = state.status != ServerUiState.Status.Stopped, copied, copy, meshActions)
 
             WebSearchCard(state.webSearch, onWebSearchEnabled)
 
@@ -312,7 +315,7 @@ private fun WebSearchCard(enabled: Boolean, onEnabled: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun UrlLine(url: String, caption: String, copied: String?, onCopy: (String) -> Unit, size: Int = 17) {
+internal fun UrlLine(url: String, caption: String, copied: String?, onCopy: (String) -> Unit, size: Int = 17) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -335,7 +338,7 @@ private fun UrlLine(url: String, caption: String, copied: String?, onCopy: (Stri
 }
 
 @Composable
-private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -350,7 +353,7 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
 }
 
 @Composable
-private fun Muted(text: String) {
+internal fun Muted(text: String) {
     Text(text, color = LighthouseColors.Muted, style = MaterialTheme.typography.bodySmall)
 }
 

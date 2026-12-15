@@ -38,12 +38,18 @@ data class AdminStatus(
     val engines: List<EngineStatusDto>,
     /** True when web search is on in the app, so the WebGUI can offer "Web". */
     val webSearch: Boolean = false,
+    /** This phone's mesh and the peers it sees; null when mesh is off. */
+    val mesh: io.github.davidsakbulut.lighthouse.server.mesh.MeshInfoDto? = null,
 )
 
 @Serializable
 data class SearchResponse(val query: String, val results: List<SearchResult>)
 
-fun Route.adminRoutes(deps: ServerDependencies, addresses: () -> ServerAddresses) {
+fun Route.adminRoutes(
+    deps: ServerDependencies,
+    addresses: () -> ServerAddresses,
+    mesh: () -> io.github.davidsakbulut.lighthouse.server.mesh.MeshInfoDto? = { null },
+) {
     route("/admin/v1") {
         get("status") {
             val current = addresses()
@@ -58,6 +64,7 @@ fun Route.adminRoutes(deps: ServerDependencies, addresses: () -> ServerAddresses
                         EngineStatusDto(it.engineId, it.isReady, it.loadedModelId, it.memoryUsageBytes, it.accelerator)
                     },
                     webSearch = deps.webSearch?.isEnabled() == true,
+                    mesh = mesh(),
                 )
             )
         }

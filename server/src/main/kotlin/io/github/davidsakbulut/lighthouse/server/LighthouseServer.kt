@@ -5,6 +5,17 @@ import io.github.davidsakbulut.lighthouse.model.ModelControl
 import io.github.davidsakbulut.lighthouse.model.ModelRepository
 import io.github.davidsakbulut.lighthouse.network.LanAddresses
 import io.github.davidsakbulut.lighthouse.network.MdnsAdvertiser
+import io.github.davidsakbulut.lighthouse.network.MeshService
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshConfig
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshGateway
+import io.github.davidsakbulut.lighthouse.server.mesh.LayerTunnel
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshLayers
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshHeaders
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshInfoDto
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshNode
+import io.github.davidsakbulut.lighthouse.server.mesh.meshRoutes
+import io.github.davidsakbulut.lighthouse.server.mesh.MeshCheck
+import io.github.davidsakbulut.lighthouse.server.mesh.isMeshVerified
 import java.net.InetAddress
 import java.util.concurrent.Executors
 import io.github.davidsakbulut.lighthouse.scheduler.InferenceScheduler
@@ -43,6 +54,8 @@ data class ServerConfig(
     val apiKey: () -> String? = { null },
     /** Published over mDNS as `<name>.local`; null disables it. Must be a DNS label. */
     val mdnsName: String? = "lighthouse",
+    /** Joins a Wi-Fi mesh of Lighthouse phones; null keeps this phone on its own. */
+    val mesh: MeshConfig? = null,
 )
 
 /** What the user should open on another device. */
@@ -68,6 +81,12 @@ class ServerDependencies(
 class LighthouseServer(
     private val config: ServerConfig,
     private val deps: ServerDependencies,
+    /** Diagnostics for the mesh, e.g. Android's logcat. */
+    private val log: (String) -> Unit = {},
+    /** RAM free on this phone, in MiB: tells split models how many layers fit here. */
+    freeMemoryMb: () -> Long = { 0 },
+    /** Sets TCP keep-alive timing on layer links; the platform's way differs (see [LayerTunnel]). */
+    private val tuneLayerSocket: (java.net.Socket) -> Unit = { it.keepAlive = true },
 ) {
     @Volatile private var server: EmbeddedServer<*, *>? = null
 
@@ -75,7 +94,19 @@ class LighthouseServer(
 
     /** True from a successful [start] until [stop]. */
     val isStarted: Boolean get() = server != null
-    private val mdns = config.mdnsName?.let { MdnsAdvertiser(it, config.port, "LLM-Mobile-Lighthouse") }
+    private val mesh = config.mesh?.let { MeshNode(it, deps, log, freeMemoryMb) }
+    private val mdns = config.mdnsName?.let { name ->
+        val announce = config.mesh?.takeIf { it.discovery }?.let { m ->
+            MeshService(nodeId = m.nodeId, tag = m.tag, port = m.tlsPort, onFound = { id, url -> mesh?.peerFound(id, url) }, onLost = { mesh?.peerLost(it) }, log = log)
+        }
+        MdnsAdvertiser(name, config.port, "LLM-Mobile-Lighthouse", announce)
+    }
+    private val gateway = config.mesh?.let { MeshGateway(it.identity, config.host, it.tlsPort, config.port, log) }
+    private val layerDoor = mesh?.let { node ->
+        node.config.layers?.let { MeshLayers.door(node.config.identity, node.auth, config.host, it, log, tuneLayerSocket) }
+    }
+    /** Open tunnels to peers' layer doors, by peer id, certificate and address. */
+    private val tunnels = java.util.concurrent.ConcurrentHashMap<String, LayerTunnel>()
     private val mdnsExecutor = Executors.newSingleThreadExecutor { Thread(it, "lighthouse-mdns").apply { isDaemon = true } }
     @Volatile private var advertisedIp: String? = null
 
@@ -88,17 +119,34 @@ class LighthouseServer(
             probe.reuseAddress = true
             probe.bind(java.net.InetSocketAddress(config.host, config.port))
         }
+        gateway?.start() // throws BindException before anything else runs
+        layerDoor?.start()
+        if (mesh != null) startTunnelWatch()
         server = embeddedServer(CIO, port = config.port, host = config.host) {
-            lighthouseModule(config, deps, ::addresses)
+            lighthouseModule(config, deps, mesh, ::addresses)
         }.start(wait = false)
+        mesh?.start()
         refreshNetwork()
     }
 
+    /** Stops the server for good and ends its mDNS thread; a rebuilt server takes over the name. */
+    fun close() {
+        stop()
+        tunnels.values.forEach { it.close() }
+        tunnels.clear()
+        mdnsExecutor.shutdown()
+        mdnsExecutor.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
     fun stop() {
+        mesh?.stop()
+        gateway?.stop()
+        layerDoor?.stop()
         server?.stop(gracePeriodMillis = 500, timeoutMillis = 2_000)
         server = null
         advertisedIp = null
-        mdnsExecutor.execute { mdns?.stop() }
+        // After close() the executor is gone and mDNS already stopped: stopping twice is fine.
+        if (!mdnsExecutor.isShutdown) mdnsExecutor.execute { mdns?.stop() }
     }
 
     /** Re-binds mDNS to the current Wi-Fi address. Call when the network changes. */
@@ -109,15 +157,69 @@ class LighthouseServer(
         advertisedIp = ip
         mdnsExecutor.execute {
             advertiser.stop()
-            if (ip != null) runCatching { advertiser.start(InetAddress.getByName(ip)) }
+            if (ip != null) {
+                runCatching { advertiser.start(InetAddress.getByName(ip)) }
+                    .onSuccess { if (mesh != null) log("mDNS up on $ip") }
+                    .onFailure { log("mDNS failed on $ip: ${it.message}") }
+            }
         }
     }
+
+    /** The mesh this phone sees now; null when mesh is off. */
+    fun meshInfo(): MeshInfoDto? = mesh?.info()
+
+    @Volatile private var tunnelWatch: Thread? = null
+
+    /**
+     * ggml waits for a layer phone's answer without a time limit, so a phone that switched off
+     * would hang the split model for good. When a lending phone drops out of the mesh, its tunnel
+     * closes; ggml then sees the link end and aborts, which closes the app: an error, not a hang.
+     */
+    private fun startTunnelWatch() {
+        if (tunnelWatch != null) return
+        tunnelWatch = kotlin.concurrent.thread(name = "lighthouse-tunnel-watch", isDaemon = true) {
+            while (server != null) {
+                runCatching { Thread.sleep(TUNNEL_WATCH_MILLIS) }.onFailure { return@thread }
+                val alive = mesh?.directory?.alive().orEmpty().map { it.status.id }.toSet()
+                tunnels.entries.filter { it.key.substringBefore('@') !in alive }.forEach { (key, tunnel) ->
+                    log("layer phone ${key.substringBefore('@')} left the mesh; closing its link")
+                    tunnel.close()
+                    tunnels.remove(key)
+                }
+            }
+            tunnelWatch = null
+        }
+    }
+
+    /**
+     * Encrypted links to every peer that lends layers now, for a split model. A tunnel stays open
+     * until [close]: a split model keeps using it, and ggml aborts when a link it uses breaks.
+     */
+    fun layerPeers(): List<LayerPeer> {
+        val node = mesh ?: return emptyList()
+        return node.directory.alive().filter { it.status.layerPort > 0 && it.fingerprint.isNotEmpty() }.mapNotNull { peer ->
+            val host = runCatching { java.net.URI(peer.baseUrl).host }.getOrNull() ?: return@mapNotNull null
+            val key = "${peer.status.id}@$host:${peer.status.layerPort}/${peer.fingerprint}"
+            val tunnel = tunnels[key]?.takeIf { it.isOpen } ?: runCatching {
+                LayerTunnel(host, peer.status.layerPort, peer.fingerprint, node.auth, node.config.nodeId, log, tuneLayerSocket)
+            }.getOrNull()?.also { tunnels[key] = it } ?: return@mapNotNull null
+            LayerPeer(peer.status.id, peer.status.name, tunnel.endpoint, peer.status.freeMb)
+        }
+    }
+
+    /** Peers that answered recently. */
+    fun meshPeers() = mesh?.directory?.alive().orEmpty()
 
     fun addresses(): ServerAddresses = ServerAddresses(
         hostnameUrl = mdns?.currentHostName()?.let { "http://$it:${config.port}" },
         ipUrls = LanAddresses.find().map { it.url(config.port) },
     )
 }
+
+private const val TUNNEL_WATCH_MILLIS = 1_000L
+
+/** A peer that lends layers, reached through the local tunnel end [endpoint]. */
+data class LayerPeer(val id: String, val name: String, val endpoint: String, val freeMb: Long)
 
 val ServerJson = Json {
     ignoreUnknownKeys = true
@@ -127,7 +229,12 @@ val ServerJson = Json {
     coerceInputValues = true
 }
 
-fun Application.lighthouseModule(config: ServerConfig, deps: ServerDependencies, addresses: () -> ServerAddresses) {
+fun Application.lighthouseModule(
+    config: ServerConfig,
+    deps: ServerDependencies,
+    mesh: MeshNode? = null,
+    addresses: () -> ServerAddresses,
+) {
     install(ContentNegotiation) { json(ServerJson) }
 
     // LAN clients (OpenCode, other browsers) call the API cross-origin; the API key is the guard.
@@ -138,6 +245,7 @@ fun Application.lighthouseModule(config: ServerConfig, deps: ServerDependencies,
         allowMethod(HttpMethod.Options)
         allowHeader(HttpHeaders.Authorization)
         allowHeader(HttpHeaders.ContentType)
+        MeshHeaders.all.forEach(::allowHeader)
     }
 
     install(StatusPages) {
@@ -150,11 +258,14 @@ fun Application.lighthouseModule(config: ServerConfig, deps: ServerDependencies,
     }
 
     // Guards the API only; the WebGUI page itself loads without a key and then asks for one.
+    // A peer's signed request passes the API key check, on the API calls a mesh needs only.
+    install(MeshCheck) { node = mesh }
     install(RequireApiKey) { apiKey = config.apiKey }
 
     routing {
-        openAIRoutes(deps)
-        adminRoutes(deps, addresses)
+        openAIRoutes(deps, mesh)
+        adminRoutes(deps, addresses) { mesh?.info() }
+        meshRoutes(mesh)
         route("/v1/{...}") { notFound() }
         route("/admin/{...}") { notFound() }
 
@@ -180,6 +291,7 @@ private val RequireApiKey = createApplicationPlugin("RequireApiKey", ::RequireAp
         val guarded = path == "/v1" || path.startsWith("/v1/") || path == "/admin" || path.startsWith("/admin/")
         if (!guarded || call.request.local.method == HttpMethod.Options) return@onCall
         val expected = currentKey()?.takeIf { it.isNotBlank() } ?: return@onCall
+        if (call.isMeshVerified()) return@onCall
         val given = call.request.headers[HttpHeaders.Authorization]
             ?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }
             ?.substring(7)?.trim()

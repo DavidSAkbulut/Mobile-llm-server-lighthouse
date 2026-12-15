@@ -49,6 +49,12 @@
                 android:value="Local network LLM inference server (OpenAI-compatible API + WebGUI) used by other devices on the same Wi-Fi" />
         </service>
 
+        <!-- Lends CPU and RAM to other phones' split models; its own process, see LayerService. -->
+        <service
+            android:name=".service.LayerService"
+            android:exported="false"
+            android:process=":layers" />
+
     </application>
 
 </manifest>

@@ -1,5 +1,7 @@
 #include "speculative.h"
 
+#include "draft_gate.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -123,6 +125,8 @@ bool lh_generate_speculative(
         return (int64_t)std::chrono::duration_cast<std::chrono::microseconds>(b - a).count();
     };
 
+    // Without a probe there is no plain cost to compare with, and the gate never switches off.
+    lh_draft_gate gate(params.probe_rounds, params.judge_after);
     llama_token next = llama_sampler_sample(sampler, main_ctx, -1);
     while (!cancelled.load()) {
         if (llama_vocab_is_eog(vocab, next) || !emit(next) || ++stats.generated >= max_new) break;
@@ -130,7 +134,8 @@ bool lh_generate_speculative(
         if (room <= 0) break;
 
         guesses.clear();
-        const int32_t max_guesses = std::min({guess_limit, max_new - stats.generated, room - 1});
+        const int32_t max_guesses = gate.want_draft()
+                ? std::min({guess_limit, max_new - stats.generated, room - 1}) : 0;
         const auto t0 = clock::now();
         if (max_guesses > 0) {
             guess(draft_ctx, draft_tokens, main_tokens, next, max_guesses, params.min_guess_prob,
@@ -178,6 +183,8 @@ bool lh_generate_speculative(
             break;
         }
         stats.accepted += kept;
+        gate.record(max_guesses > 0, kept + 1, us(t0, clock::now()));
+        if (gate.switched_off() && stats.draft_off_at < 0) stats.draft_off_at = gate.switched_off_at();
         if (!trim(main_ctx, main_tokens, base + 1 + (size_t)kept)) {
             // Cannot happen for the caches lh_vocab_compatible allows; never leave it inconsistent.
             reset(main_ctx, main_tokens);

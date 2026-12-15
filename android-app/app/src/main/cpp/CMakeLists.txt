@@ -29,6 +29,9 @@ set(GGML_BACKEND_DL       ON  CACHE BOOL "" FORCE)
 set(GGML_CPU_ALL_VARIANTS ON  CACHE BOOL "" FORCE)
 set(GGML_NATIVE           OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP           OFF CACHE BOOL "" FORCE)
+# RPC backend: lets a model's layers run on other phones of the mesh (layer split). The app
+# only ever points it at 127.0.0.1 ends of its own TLS tunnels; ggml-rpc has no security itself.
+set(GGML_RPC              ON  CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE        OFF CACHE BOOL "" FORCE)
 set(LLAMA_OPENSSL         OFF CACHE BOOL "" FORCE)
 set(LLAMA_CURL            OFF CACHE BOOL "" FORCE)
@@ -106,7 +109,7 @@ endif()
 add_subdirectory(${LLAMA_CPP_DIR} llama_build)
 
 # JNI bridge, loaded by LlamaCppJni via System.loadLibrary("llm_jni")
-add_library(llm_jni SHARED llama_jni.cpp speculative.cpp)
+add_library(llm_jni SHARED llama_jni.cpp speculative.cpp draft_gate.cpp)
 target_link_libraries(llm_jni PRIVATE llama ggml android log)
 if(LIGHTHOUSE_VULKAN)
     # llama_jni.cpp asks Vulkan for each GPU's API version before letting ggml use it.

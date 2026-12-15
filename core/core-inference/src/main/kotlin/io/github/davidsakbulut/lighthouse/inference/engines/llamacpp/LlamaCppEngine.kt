@@ -61,18 +61,25 @@ class LlamaCppEngine : InferenceEngine {
         cancelActive()
         modelLock.write {
             releaseHandleLocked()
-            val handle = LlamaCppJni.nativeLoadModel(
-                modelPath = config.modelPath,
-                contextLength = config.contextLength,
-                gpuLayers = config.gpuLayers,
-                threads = config.threads,
-            )
+            val split = config.split
+            val handle = if (split != null) {
+                LlamaCppJni.nativeLoadModelSplit(config.modelPath, split.endpoints.toTypedArray(), split.remoteShare)
+            } else {
+                LlamaCppJni.nativeLoadModel(
+                    modelPath = config.modelPath,
+                    contextLength = config.contextLength,
+                    gpuLayers = config.gpuLayers,
+                    threads = config.threads,
+                )
+            }
             if (handle == 0L) return@withContext ModelLoadResult.Error("Failed to load ${config.modelPath}")
             modelHandle = handle
             loadedBytes = LlamaCppJni.nativeModelMemoryBytes(handle)
             val gpuLayers = LlamaCppJni.nativeModelGpuLayers(handle)
-            val draftPath = if (gpuLayers == 0) loadDraftLocked(handle, config) else null
+            val remoteLayers = LlamaCppJni.nativeModelRemoteLayers(handle)
+            val draftPath = if (gpuLayers == 0 && split == null) loadDraftLocked(handle, config) else null
             loadedAccelerator = when {
+                split != null -> "CPU + ${split.endpoints.size} mesh phone(s), $remoteLayers layers there"
                 gpuLayers > 0 -> "GPU (${gpus.firstOrNull()?.name ?: "Vulkan"}, $gpuLayers layers)"
                 config.gpuLayers != 0 && LlamaCppJni.nativeGpuFailed() -> "CPU (the GPU could not start on this device)"
                 else -> cpuLabel(LlamaCppJni.nativeCpuFeatures())

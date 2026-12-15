@@ -15,6 +15,14 @@ internal object LlamaCppJni {
 
     external fun nativeUnloadModel(modelHandle: Long)
 
+    /** Loads with [remoteShare] of the layers on the phones behind [endpoints] ("127.0.0.1:port" tunnel ends). */
+    external fun nativeLoadModelSplit(modelPath: String, endpoints: Array<String>, remoteShare: Float): Long
+
+    external fun nativeModelRemoteLayers(modelHandle: Long): Int
+
+    /** Serves this phone's CPU to another phone's split model; never returns. */
+    external fun nativeServeLayers(endpoint: String, threads: Int)
+
     /** True when the model file at [draftPath] can guess tokens for the loaded model (same vocabulary). */
     external fun nativeDraftCompatible(modelHandle: Long, draftPath: String): Boolean
 

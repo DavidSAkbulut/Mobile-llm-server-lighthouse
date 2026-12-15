@@ -57,7 +57,21 @@ data class ModelLoadConfig(
      * uses the first one of the same family, and only while the model runs on the CPU.
      */
     val draftCandidates: List<String> = emptyList(),
+    /** Runs part of the model on other phones of the mesh; null keeps it all on this phone. */
+    val split: LayerSplit? = null,
 )
+
+/**
+ * A layer split: [endpoints] are the local ends ("127.0.0.1:port") of tunnels to the phones that
+ * hold layers, and [remoteShare] is the fraction of the layers they take, between 0 and 1.
+ */
+data class LayerSplit(val endpoints: List<String>, val remoteShare: Float) {
+    init {
+        require(endpoints.isNotEmpty()) { "a split needs at least one phone" }
+        require(endpoints.all { it.startsWith("127.0.0.1:") }) { "split endpoints must be local tunnel ends" }
+        require(remoteShare > 0f && remoteShare <= 1f) { "remoteShare must be in (0, 1]" }
+    }
+}
 
 sealed interface ModelLoadResult {
     data object Success : ModelLoadResult

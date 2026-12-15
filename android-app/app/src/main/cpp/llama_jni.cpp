@@ -19,6 +19,7 @@
 #endif
 
 #include "llama.h"
+#include "gguf.h"
 #include "speculative.h"
 
 #define LOG_TAG "LlamaJNI"
@@ -179,6 +180,7 @@ struct lh_model {
     llama_model* model;
     int32_t gpu_layers;
     bool opencl; // layers on the OpenCL GPU
+    int32_t remote_layers = 0; // layers on other phones (mesh layer split)
     std::mutex cache_mutex;
     lh_cached_ctx cache; // empty while a request has it checked out
 };
@@ -439,6 +441,116 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     return reinterpret_cast<jlong>(m);
 }
 
+// ---- Layer split across phones (ggml RPC) ----------------------------------------------------
+// The endpoints are local ends of encrypted tunnels (127.0.0.1:port) that the app opened to the
+// other phones; ggml-rpc itself has neither encryption nor authentication.
+
+static ggml_backend_reg_t rpc_backend() {
+    init_backend();
+    return ggml_backend_reg_by_name("RPC");
+}
+
+// The model's layer count from its GGUF header, without loading the weights.
+static int32_t gguf_layer_count(const std::string& path) {
+    gguf_init_params params{ /*no_alloc*/ true, /*ctx*/ nullptr };
+    gguf_context* ctx = gguf_init_from_file(path.c_str(), params);
+    if (!ctx) return 0;
+    int32_t n = 0;
+    int64_t arch = gguf_find_key(ctx, "general.architecture");
+    if (arch >= 0) {
+        std::string key = std::string(gguf_get_val_str(ctx, arch)) + ".block_count";
+        int64_t id = gguf_find_key(ctx, key.c_str());
+        if (id >= 0) n = (int32_t)gguf_get_val_u32(ctx, id);
+    }
+    gguf_free(ctx);
+    return n;
+}
+
+// remoteShare: the fraction of layers the other phones take (0..1); the rest stay on this CPU.
+JNIEXPORT jlong JNICALL
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeLoadModelSplit(
+        JNIEnv* env, jobject, jstring modelPath, jobjectArray endpoints, jfloat remoteShare) {
+    ggml_backend_reg_t rpc = rpc_backend();
+    if (!rpc) {
+        LOGE("This build has no RPC backend");
+        return 0L;
+    }
+    using add_server_t = ggml_backend_reg_t (*)(const char*);
+    auto add_server = reinterpret_cast<add_server_t>(ggml_backend_reg_get_proc_address(rpc, "ggml_backend_rpc_add_server"));
+    if (!add_server) return 0L;
+    std::string path = jstring_to_std(env, modelPath);
+
+    std::vector<ggml_backend_dev_t> devices;
+    jsize count = env->GetArrayLength(endpoints);
+    for (jsize i = 0; i < count; ++i) {
+        auto js = (jstring)env->GetObjectArrayElement(endpoints, i);
+        std::string endpoint = jstring_to_std(env, js);
+        env->DeleteLocalRef(js);
+        ggml_backend_reg_t reg = add_server(endpoint.c_str());
+        if (!reg) {
+            LOGE("Layer phone at %s did not answer", endpoint.c_str());
+            return 0L;
+        }
+        for (size_t d = 0; d < ggml_backend_reg_dev_count(reg); ++d) devices.push_back(ggml_backend_reg_dev_get(reg, d));
+    }
+    if (devices.empty()) return 0L;
+    devices.push_back(nullptr);
+
+    int32_t n_layer = gguf_layer_count(path);
+    if (n_layer <= 0) {
+        LOGE("Cannot read the layer count of %s", path.c_str());
+        return 0L;
+    }
+    float share = std::min(std::max((float)remoteShare, 0.0f), 1.0f);
+    int32_t remote = std::min(std::max((int32_t)(n_layer * share + 0.5f), 1), n_layer);
+
+    llama_model_params mparams = llama_model_default_params();
+    mparams.devices = devices.data();
+    mparams.n_gpu_layers = remote; // the "offloaded" layers go to the RPC devices, by their free memory
+    llama_model* model = llama_model_load_from_file(path.c_str(), mparams);
+    if (!model) {
+        LOGE("Split load failed: %s", path.c_str());
+        return 0L;
+    }
+    LOGI("Model split: %d of %d layers on %d other phone(s)", remote, n_layer, (int)count);
+    auto* m = new lh_model();
+    m->model = model;
+    m->gpu_layers = 0;
+    m->opencl = false;
+    m->remote_layers = remote;
+    return reinterpret_cast<jlong>(m);
+}
+
+JNIEXPORT jint JNICALL
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeModelRemoteLayers(
+        JNIEnv*, jobject, jlong modelHandle) {
+    lh_model* m = as_model(modelHandle);
+    return m ? m->remote_layers : 0;
+}
+
+// Serves this phone's CPU and RAM to another phone's split model. Blocks for good: run it in a
+// process of its own and kill that process to stop. endpoint must be a 127.0.0.1 address.
+JNIEXPORT void JNICALL
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeServeLayers(
+        JNIEnv* env, jobject, jstring endpoint, jint threads) {
+    ggml_backend_reg_t rpc = rpc_backend();
+    ggml_backend_dev_t cpu = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+    if (!rpc || !cpu) {
+        LOGE("Cannot serve layers: no RPC backend or CPU device");
+        return;
+    }
+    using start_t = void (*)(const char*, const char*, size_t, size_t, ggml_backend_dev_t*);
+    auto start = reinterpret_cast<start_t>(ggml_backend_reg_get_proc_address(rpc, "ggml_backend_rpc_start_server"));
+    if (!start) return;
+    std::string ep = jstring_to_std(env, endpoint);
+    if (ep.rfind("127.0.0.1:", 0) != 0) {
+        LOGE("Layer server must listen on 127.0.0.1 only");
+        return;
+    }
+    LOGI("Serving layers on %s", ep.c_str());
+    start(ep.c_str(), nullptr, (size_t)(threads > 0 ? threads : 4), 1, &cpu);
+}
+
 JNIEXPORT void JNICALL
 Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeUnloadModel(
         JNIEnv*, jobject, jlong modelHandle) {
@@ -693,6 +805,7 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         // Test switches, set with adb shell setprop like the OpenCL ones above.
         sp.max_guesses = prop_int("debug.lighthouse.spec_max", sp.max_guesses, 0, 16);
         sp.min_guess_prob = (float)prop_int("debug.lighthouse.spec_pmin", (int32_t)(sp.min_guess_prob * 100), 0, 100) / 100.0f;
+        sp.probe_rounds = prop_int("debug.lighthouse.spec_probe", sp.probe_rounds, 0, 64);
         if (!lh_generate_speculative(ctx, slot.tokens, dslot.ctx, dslot.tokens, sampler, vocab,
                                      maxTokens, n_ctx, n_batch, sp, cancelled, emit, spec)) {
             if (!cancelled.load()) fail("llama_decode failed during generation");
@@ -726,9 +839,9 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
          on_opencl ? "opencl" : (handle && handle->gpu_layers > 0 ? "gpu" : "cpu"), n_batch, pause_ms,
          n_prompt, reuse, ms(t_start, t_prompt), n_generated, ms(t_prompt, t_end), spec.accepted, spec.drafted);
     if (spec.rounds > 0) {
-        LOGI("draft: %d rounds | guessing %lld ms | checking %lld ms (%lld ms a round)",
+        LOGI("draft: %d rounds | guessing %lld ms | checking %lld ms (%lld ms a round) | off at %d",
              spec.rounds, (long long)(spec.draft_us / 1000), (long long)(spec.check_us / 1000),
-             (long long)(spec.check_us / 1000 / spec.rounds));
+             (long long)(spec.check_us / 1000 / spec.rounds), spec.draft_off_at);
     }
 
     llama_sampler_free(sampler);

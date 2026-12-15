@@ -15,6 +15,7 @@ data class ServerUiState(
     val apiKey: String? = null,
     /** Lets the WebGUI search the web through DuckDuckGo (no key needed). */
     val webSearch: Boolean = true,
+    val mesh: MeshUiState = MeshUiState(),
 ) {
     enum class Status { Stopped, Starting, Running }
 
@@ -23,3 +24,23 @@ data class ServerUiState(
     /** What another device should open: the IP works in every browser, Android included. */
     val shareUrl: String? get() = ipUrls.firstOrNull() ?: hostnameUrl
 }
+
+/** The Wi-Fi mesh as the Server tab shows it. */
+data class MeshUiState(
+    val enabled: Boolean = false,
+    /** The key phones of one mesh share, e.g. "K7QM-2XPA-9RTB-WN3Z". */
+    val key: String = "",
+    val nodeName: String = "",
+    val peers: List<MeshPeerUi> = emptyList(),
+    val lend: Boolean = false,
+    val split: Boolean = false,
+)
+
+data class MeshPeerUi(
+    val name: String,
+    val url: String,
+    val models: List<String>,
+    val load: Int,
+    val layers: Boolean = false,
+    val freeMb: Long = 0,
+)

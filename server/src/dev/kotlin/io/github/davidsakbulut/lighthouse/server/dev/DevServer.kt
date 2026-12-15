@@ -107,12 +107,25 @@ fun main() {
     )
     // A different mDNS name than the phone: the same name would answer lighthouse.local with this
     // computer's address, and other machines cache that answer after the dev server stops.
-    val server = LighthouseServer(ServerConfig(port = 8080, apiKey = { apiKey }, mdnsName = "lighthouse-dev"), deps)
+    // LIGHTHOUSE_MESH_KEY joins this computer to the phones' Wi-Fi mesh, with the demo model.
+    val mesh = System.getenv("LIGHTHOUSE_MESH_KEY")?.let {
+        io.github.davidsakbulut.lighthouse.server.mesh.MeshConfig(
+            nodeId = "devserver", nodeName = "dev server", secret = it,
+            identity = io.github.davidsakbulut.lighthouse.server.mesh.MeshIdentity.generate("devserver"), tlsPort = 8081,
+        )
+    }
+    val server = LighthouseServer(ServerConfig(port = 8080, apiKey = { apiKey }, mdnsName = "lighthouse-dev", mesh = mesh), deps)
     server.start()
     println("LLM-Mobile-Lighthouse dev server" + if (apiKey != null) " (API key required)" else "")
     println("  Local:   http://localhost:8080")
     server.addresses().ipUrls.forEach { println("  Network: $it") }
     Thread.sleep(3_000) // mDNS probing
     server.addresses().hostnameUrl?.let { println("  Name:    $it") }
+    if (mesh != null) {
+        while (true) {
+            Thread.sleep(5_000)
+            println("  Mesh:    " + server.meshPeers().joinToString { "${it.status.name} ${it.baseUrl} ${it.status.models}" }.ifEmpty { "no peers yet" })
+        }
+    }
     Thread.currentThread().join()
 }

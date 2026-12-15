@@ -30,6 +30,11 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +49,9 @@ import io.github.davidsakbulut.lighthouse.chat.ChatWebView
 import io.github.davidsakbulut.lighthouse.design.LighthouseColors
 import io.github.davidsakbulut.lighthouse.design.LighthouseTheme
 import io.github.davidsakbulut.lighthouse.feature.models.ModelsScreen
+import io.github.davidsakbulut.lighthouse.feature.server.MeshActions
+import io.github.davidsakbulut.lighthouse.feature.server.MeshPeerUi
+import io.github.davidsakbulut.lighthouse.feature.server.MeshUiState
 import io.github.davidsakbulut.lighthouse.feature.server.ServerScreen
 import io.github.davidsakbulut.lighthouse.feature.server.ServerUiState
 import io.github.davidsakbulut.lighthouse.service.LlmServerService
@@ -107,7 +115,27 @@ class MainActivity : ComponentActivity() {
             val serverState by container.controller.state.collectAsStateWithLifecycle()
             val apiKey by container.apiKeys.key.collectAsStateWithLifecycle()
             val webSearch by container.webSearch.enabled.collectAsStateWithLifecycle()
-            val server = serverState.copy(apiKey = apiKey, webSearch = webSearch)
+            val meshState by container.mesh.state.collectAsStateWithLifecycle()
+            // The peers change on their own; read them every few seconds while the app is open.
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            val meshPeers by produceState(emptyList<MeshPeerUi>(), meshState, serverState.status) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        value = container.server.meshInfo()?.peers.orEmpty().map {
+                            MeshPeerUi(it.name, it.url, it.models, it.load, it.layers, it.freeMb)
+                        }
+                        delay(2_000)
+                    }
+                }
+            }
+            val server = serverState.copy(
+                apiKey = apiKey,
+                webSearch = webSearch,
+                mesh = MeshUiState(
+                    meshState.enabled, meshState.key, android.os.Build.MODEL.orEmpty(), meshPeers,
+                    lend = meshState.lend, split = meshState.split,
+                ),
+            )
             val models by container.models.state.collectAsStateWithLifecycle()
             var tab by rememberSaveable { mutableIntStateOf(TAB_CHAT) }
             // Back steps through the chat, and from the other tabs returns to the chat.
@@ -176,6 +204,14 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             modifier = Modifier.padding(padding),
+                            meshActions = MeshActions(
+                                onEnabled = { on -> container.mesh.setEnabled(on); applyMesh(server.status) },
+                                onJoin = { key -> container.mesh.join(key).also { if (it) applyMesh(server.status) } },
+                                onNewKey = { container.mesh.renew(); applyMesh(server.status) },
+                                onLend = { on -> container.mesh.setLend(on); applyMesh(server.status) },
+                                // Read at the next model load; the server need not restart.
+                                onSplit = { on -> container.mesh.setSplit(on) },
+                            ),
                         )
                         else -> ModelsScreen(
                             state = models,
@@ -188,6 +224,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** A mesh change takes effect when the server starts again. */
+    private fun applyMesh(status: ServerUiState.Status) {
+        if (status != ServerUiState.Status.Stopped) LlmServerService.restart(this)
     }
 
     /** Opens the system file picker for the chat's attach button. */

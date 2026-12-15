@@ -6,7 +6,6 @@ import io.github.davidsakbulut.lighthouse.inference.GenerationRequest
 import io.github.davidsakbulut.lighthouse.inference.l2Normalize
 import io.github.davidsakbulut.lighthouse.server.ServerDependencies
 import io.github.davidsakbulut.lighthouse.server.ServerJson
-import io.ktor.server.request.receive
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
 import io.ktor.server.routing.RoutingCall
@@ -21,8 +20,7 @@ import java.util.Base64
 internal const val MAX_EMBEDDING_INPUTS = 256
 
 /** POST /v1/completions: the prompt goes to the model as is, without the chat template. */
-internal suspend fun RoutingCall.handleCompletion(deps: ServerDependencies) {
-    val body = receive<CompletionRequest>()
+internal suspend fun RoutingCall.handleCompletion(deps: ServerDependencies, body: CompletionRequest) {
     if (!requireServedModel(deps, body.model)) return
     val prompts = body.prompt.stringOrStrings()
         ?: return respondInvalid("prompt must be a string or an array with one string; token arrays are not supported", "prompt")
@@ -86,8 +84,7 @@ internal suspend fun RoutingCall.handleCompletion(deps: ServerDependencies) {
 }
 
 /** POST /v1/embeddings: one normalized vector per input string, from the loaded model. */
-internal suspend fun RoutingCall.handleEmbeddings(deps: ServerDependencies) {
-    val body = receive<EmbeddingsRequest>()
+internal suspend fun RoutingCall.handleEmbeddings(deps: ServerDependencies, body: EmbeddingsRequest) {
     if (!requireServedModel(deps, body.model)) return
     val inputs = body.input.stringOrStrings()
         ?: return respondInvalid("input must be a string or an array of strings; token arrays are not supported", "input")
