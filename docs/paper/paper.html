@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Mid-Range Phones as LLM Inference Nodes: Measurements on Four ARM64 Phones, a First Wi-Fi Mesh and a Comparison with Discrete GPUs</title>
+<title>Commodity Smartphones as LLM Inference Nodes: Measurements on Four ARM64 Phones, a First Wi-Fi Mesh and a Comparison with Discrete GPUs</title>
 <style>
   page { size: letter; margin: 0.75in 0.625in 0.9in 0.625in; }
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -54,7 +54,7 @@
 </head>
 <body>
 
-<h1 class="title">Mid-Range Phones as LLM Inference Nodes: Measurements on Four ARM64 Phones, a First Wi-Fi Mesh and a Comparison with Discrete GPUs</h1>
+<h1 class="title">Commodity Smartphones as LLM Inference Nodes: Measurements on Four ARM64 Phones, a First Wi-Fi Mesh and a Comparison with Discrete GPUs</h1>
 <div class="author">David Süleyman Akbulut</div>
 <div class="affil">LLM-Mobile-Lighthouse project</div>
 
@@ -65,7 +65,7 @@
 <div class="keywords"><i>Index Terms</i>&mdash;edge AI, ARM64, smartphone, distributed inference, large language models, quantization, speculative decoding, performance measurement.</div>
 
 <h2>I. Introduction</h2>
-<p>Inference for language models is typically served from discrete GPUs or data-centre accelerators. Phones, meanwhile, have become capable general-purpose computers: a mid-range ARM64 phone has eight CPU cores with integer dot-product instructions, a GPU, 6&ndash;16&nbsp;GB of LPDDR memory, Wi-Fi and its own battery, and many phones are retired while still working.</p>
+<p>Inference for language models is typically served from discrete GPUs or data-centre accelerators. Phones, meanwhile, have become capable general-purpose computers: a commodity ARM64 phone has eight CPU cores, in most current phones with integer dot-product instructions, a GPU, 4&ndash;16&nbsp;GB of LPDDR memory, Wi-Fi and its own battery, and many phones are retired while still working.</p>
 <p><b>The long-term goal of this project is AI hardware built from phones joined in a mesh</b>: many phones on one network that serve requests together, hold models too large for any one of them, and are reached through one OpenAI-compatible interface. Whether that is worthwhile cannot be argued by analogy with data-centre hardware; it has to be measured, one step at a time, starting with the node.</p>
 <p>This paper therefore proceeds from the node outward. It measures single phones as inference nodes, repeats every key measurement, compares them with discrete GPUs running the same model files, and then measures the first mesh built from them: phones sharing one request queue, and one model split by layers across phones. What the mesh does with models larger than any one phone remains a projection. Our contributions are:</p>
 <ol class="contrib">
@@ -406,7 +406,7 @@
 </ul>
 
 <h2>VIII. Discussion</h2>
-<p><span class="runin">What the measurements support:</span> A mid-range phone is a usable inference node for one user with models up to about 3B parameters, at 3&ndash;12 tokens/s for 3B and 15&ndash;22 tokens/s for 0.5B. It offers several gigabytes of model memory per unit, so phones together can hold models no single phone can. Phones sharing a queue multiply throughput almost in proportion to their speeds; splitting one model across phones costs speed and pays only in capacity. They do not offer speed: a laptop GPU is an order of magnitude faster and a current desktop GPU, by projection, two orders. Whether a phone mesh is worthwhile therefore depends on whether capacity, reuse of existing phones and energy matter more than single-stream speed, and that has to be measured on real workloads.</p>
+<p><span class="runin">What the measurements support:</span> A commodity phone is a usable inference node for one user with models up to about 3B parameters, at 3&ndash;12 tokens/s for 3B and 15&ndash;22 tokens/s for 0.5B. It offers several gigabytes of model memory per unit, so phones together can hold models no single phone can. Phones sharing a queue multiply throughput almost in proportion to their speeds; splitting one model across phones costs speed and pays only in capacity. They do not offer speed: a laptop GPU is an order of magnitude faster and a current desktop GPU, by projection, two orders. Whether a phone mesh is worthwhile therefore depends on whether capacity, reuse of existing phones and energy matter more than single-stream speed, and that has to be measured on real workloads.</p>
 <p><span class="runin">Lessons on method:</span> Four assumptions we started from were wrong: that the phone GPU would be faster, that its slowness came from transfers, that a draft with a high acceptance rate would be faster, and that a draft that paid on short questions would pay in general. The last one was caught only by repeating measurements on a different workload and a second phone. In the mesh, the hop cost assumed in (12) was 57 times too low, and a 4&nbsp;GB phone failed until its share was capped by memory rather than proportioned to it: both were found only by running the mesh.</p>
 <p><span class="runin">Limitations:</span> Four phones and one model family were measured; phones C and D only with the 1.5B and 3B models, and the single runs of Section&nbsp;IV are not repeated. Phone&nbsp;B ran with a nearly empty battery, and phone&nbsp;A carried the hotspot throughout. The comparison uses a different runtime on the GPU (Ollama with llama.cpp's CUDA backend), a slightly longer prompt there, and board power only. Phone power comes from one 30-minute battery-drain test on one phone, with a counter whose unit we take as mAh, and includes the hotspot; heat was followed only in that test. The RTX&nbsp;5090 numbers are projections from bandwidth. The mesh ran on one hotspot with up to four phones; the split was measured with a model that fits one phone, so splits of larger models and their speeds (Table&nbsp;XIII) remain projections. A lending phone that leaves ends the answer. End-to-end latency for interactive use and answer quality were not measured.</p>
 

@@ -337,7 +337,7 @@ The goal is a personal AI server that is easy to assemble, useful for everyday w
 
 ## Benchmarks
 
-The measurements, method and an analytical model, with the design of a phone mesh derived from them, are written up as a paper: [Mid-Range Phones as LLM Inference Nodes (PDF)](docs/paper/lighthouse-paper.pdf).
+The measurements, method and an analytical model, with the design of a phone mesh derived from them, are written up as a paper: [Commodity Smartphones as LLM Inference Nodes (PDF)](docs/paper/lighthouse-paper.pdf).
 
 **Phones measured** (named by hardware, not by model):
 
