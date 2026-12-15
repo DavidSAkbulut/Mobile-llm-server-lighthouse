@@ -231,6 +231,14 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 
 ## Roadmap
 
+Lighthouse aims to make a personal AI server practical and affordable by turning Android phones into coordinated local inference devices: reuse the phones you have, connect them on one network, and use them through a single interface and an OpenAI-compatible API.
+
+It grows in stages: a standalone phone server, then distributed inference across phones, then an on-device personal agent, then multilingual voice. Each stage is measured on real workloads to show whether more devices and features actually improve quality, responsiveness, reliability and total cost.
+
+### Done so far
+
+The core of a local AI server is in place: llama.cpp inference, the Android app, the React WebGUI, model management, OpenAI-compatible endpoints, request scheduling, cancellation and prefix caching. The [benchmarks](#benchmarks) and the speculative-decoding work are the starting point for further optimization.
+
 **Done in v1.0.0**
 - [x] llama.cpp on Android (NDK) with an OpenAI-compatible Ktor server
 - [x] React WebGUI served over the LAN, `lighthouse.local` via mDNS
@@ -274,17 +282,59 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 **Done since v1.5.1 (next release)**
 - [x] Speculative decoding: a small draft model guesses a few tokens and the main model checks them in one pass; answers stay identical. The app picks an installed model at most a quarter of the main model's size (Models tab, on by default, CPU only). Measured: Qwen2.5 3B answers 13% faster with Qwen2.5 0.5B as draft; for 1.5B the draft is too slow to help, so none is used
 
-**Next**
-- [ ] Voice input: record or attach audio in the chat; on-device speech-to-text (whisper.cpp) so the model understands voice recordings, plus an OpenAI-compatible `/v1/audio/transcriptions`
-- [ ] v2.0: Mesh LLM, inference spread across several phones on the same network (design and projections in the [paper](docs/paper/lighthouse-paper.pdf))
-- [ ] v3.0: On-device AI agent, an Android agent system modelled on [PalmClaw](https://github.com/ModalityDance/PalmClaw)'s design and written for Lighthouse (PalmClaw is AGPL-3.0, so its ideas are reused, not its code):
-  - [ ] Agent loop on the phone's own model: tool calls through the local OpenAI-compatible server, no cloud API needed
-  - [ ] Typed device tools (files, calendar, contacts, notifications, device info) behind Android permissions, a per-action user confirmation and a workspace boundary
-  - [ ] Skills as `SKILL.md` files the agent loads when a task needs them
-  - [ ] Persistent sessions and memory across conversations
-  - [ ] Scheduled tasks (cron, heartbeat) that run in the background
-  - [ ] MCP client for external tool servers
-- [ ] v4.0: Voice conversation: talk to the model and hear it answer, hands-free, in many languages (spoken language detected automatically; speech recognition and text-to-speech on the phone)
+### Preparation for v2.0
+
+- [ ] **End-to-end benchmarks over the network**, not only engine numbers: time to the first content token, prompt-processing and generation speed, total request time, memory, failures and sustained performance
+- [ ] **Evaluation workloads**: translation, summarization, document questions, simple coding and multi-turn conversations; fresh and cached requests measured apart; answer quality judged next to speed
+- [ ] Every published result names the device, model, quantization, backend, context length, software revision and test conditions
+- [ ] **Voice input**: on-device transcription (whisper.cpp) and an OpenAI-compatible `/v1/audio/transcriptions`; record or attach audio in the chat and send the text on
+
+### Test bench: rack-mount phone farm
+
+A rack of phones is the controlled environment for building and measuring the cluster. It stays a development tool: everyday users should be able to run Lighthouse on a few phones without special mounting hardware.
+
+- [ ] Removable, adjustable holders; tidy cabling with labeled power connections; reachable charging ports; active airflow
+- [ ] Whole-rack energy measurement: phones, charging losses, network equipment and cooling
+- [ ] Per-device temperature, free memory, charging state and performance where the phone exposes them; charging limits where the phone supports them
+- [ ] USB first for provisioning and diagnostics; inference networking tested separately over Wi-Fi and supported wired links
+- [ ] Start with two phones; grow to four and eight only when measurements show a benefit and the setup runs stable
+
+### v2.0: Mesh LLM and coordinated inference
+
+Design and projections are in the [paper](docs/paper/lighthouse-paper.pdf).
+
+- [ ] Device discovery, explicit pairing, a cluster coordinator and one API entry point; the coordinator can run on a Lighthouse phone, so an always-on computer stays optional
+- [ ] Devices report their models, capabilities, queue state, availability and measured speed; the scheduler uses them to assign work
+- [ ] **Independent inference**: each phone holds a whole model and serves its own requests; phones can specialize in chat, embeddings or transcription
+- [ ] **Layer-distributed inference**: a model too big for one phone's usable memory is split across devices with a dedicated inference-level transport and execution backend
+- [ ] **Cross-device speculative decoding**: one phone runs the draft model, the main phone verifies the proposed tokens; kept only where end-to-end measurements show a gain
+- [ ] Conversation affinity so prefix caches stay useful; session-aware cache management for several active conversations within set memory limits
+- [ ] Full queues, cancellation and lost devices handled by the coordinator: requests that have not started generating are reassigned, interrupted distributed generations restart
+- [ ] Comparison dashboard against one phone: single-conversation latency, total throughput and larger-model capacity reported separately, with projections clearly marked apart from measurements
+
+### v3.0: On-device personal agent
+
+Built on the existing inference, scheduling and cluster interfaces. The design follows [PalmClaw](https://github.com/ModalityDance/PalmClaw)'s ideas, written for Lighthouse (PalmClaw is AGPL-3.0, so its ideas are reused, not its code).
+
+- [ ] First workflows: search local documents, summarize files, draft text, manage reminders the user approves
+- [ ] Then persistent sessions, memory, skills (`SKILL.md`), scheduled tasks and MCP connections
+- [ ] Android tools behind explicit permissions, a workspace boundary and confirmation for consequential actions
+- [ ] Users can see which tools ran, which device did the work and whether an external service received any information
+- [ ] Measured by task success, correctness, latency, resource use and recovery from interrupted operations
+
+### v4.0: Multilingual voice conversation
+
+- [ ] Speech recognition, conversation and speech synthesis combined into a hands-free, multilingual interface
+- [ ] Compatible devices can share these stages; language detection, interruption, cancellation and recovery when a device drops out
+- [ ] Measured by the delay from the end of the user's speech to the start of the spoken answer, plus transcription accuracy, answer quality and sustained energy use
+
+### How success is judged
+
+- Lighthouse is judged as personal infrastructure: representative daily tasks, with quality and responsiveness targets the user sets
+- Cost compares reusing phones you already own with buying them: hardware, accessories, idle and active electricity, cooling, maintenance and replacement
+- Energy and cost per successfully completed task, next to tokens per second
+
+The goal is a personal AI server that is easy to assemble, useful for everyday work and open about what it can and cannot do. The phone farm shows where several phones add real value, and each stage follows reproducible evidence.
 
 ---
 
