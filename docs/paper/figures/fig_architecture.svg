@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-15T19:20:41.960745</dc:date>
+    <dc:date>2026-12-15T20:10:24.490848</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -40,7 +40,7 @@ Q 4.9176 3.384 4.9176 5.976
 L 4.9176 31.464 
 Q 4.9176 34.056 7.8984 34.056 
 z
-" clip-path="url(#pba27e1f962)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#p93c4cf7296)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_3">
     <path d="M 129.6144 34.056 
@@ -53,7 +53,7 @@ Q 126.6336 3.384 126.6336 5.976
 L 126.6336 31.464 
 Q 126.6336 34.056 129.6144 34.056 
 z
-" clip-path="url(#pba27e1f962)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#p93c4cf7296)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_4">
     <path d="M 7.8984 77.256 
@@ -66,7 +66,7 @@ Q 4.9176 44.424 4.9176 47.016
 L 4.9176 74.664 
 Q 4.9176 77.256 7.8984 77.256 
 z
-" clip-path="url(#pba27e1f962)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#p93c4cf7296)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_5">
     <path d="M 7.8984 120.456 
@@ -79,7 +79,7 @@ Q 4.9176 87.624 4.9176 90.216
 L 4.9176 117.864 
 Q 4.9176 120.456 7.8984 120.456 
 z
-" clip-path="url(#pba27e1f962)" style="fill: #fff6f0; stroke: #f47230; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#p93c4cf7296)" style="fill: #fff6f0; stroke: #f47230; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_6">
     <path d="M 7.8984 215.496 
@@ -92,7 +92,7 @@ Q 4.9176 130.824 4.9176 133.416
 L 4.9176 212.904 
 Q 4.9176 215.496 7.8984 215.496 
 z
-" clip-path="url(#pba27e1f962)" style="fill: #effaf6; stroke: #00b894; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#p93c4cf7296)" style="fill: #effaf6; stroke: #00b894; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
     <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="64.782" y="13.203313" transform="rotate(-0 64.782 13.203313)">In-app chat</text>
@@ -178,7 +178,7 @@ z
   </g>
  </g>
  <defs>
-  <clipPath id="pba27e1f962">
+  <clipPath id="p93c4cf7296">
    <rect x="1.44" y="1.44" width="248.4" height="216"/>
   </clipPath>
  </defs>

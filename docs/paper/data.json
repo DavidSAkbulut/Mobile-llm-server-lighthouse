@@ -1,9 +1,21 @@
 {
  "device": {
-  "soc": "Snapdragon 7s Gen 2",
-  "gpu": "Adreno 710",
-  "cpu_threads": 4,
-  "os": "Android 16"
+  "phone_a": {
+   "soc": "Snapdragon 7s Gen 2 (SM7435)",
+   "cpu": "4x2.40 + 4x1.96 GHz",
+   "gpu": "Adreno 710",
+   "ram_gb": 12,
+   "storage_gb": 256,
+   "android": 16
+  },
+  "phone_b": {
+   "soc": "Snapdragon 750G (SM7250)",
+   "cpu": "2x2.21 + 6x1.80 GHz",
+   "gpu": "Adreno 619",
+   "ram_gb": 6,
+   "storage_gb": 64,
+   "android": 12
+  }
  },
  "formats": {
   "model": "Qwen2.5 0.5B Instruct",
@@ -489,7 +501,7 @@
   "eta_gtx": 0.595,
   "rows": [
    {
-    "device": "Mi 10T Lite",
+    "device": "Phone B (6 GB)",
     "kind": "phone",
     "tok_s": 3.33,
     "model_gb": 3.4,
@@ -497,7 +509,7 @@
     "bw_eff": 6.7
    },
    {
-    "device": "Poco X6",
+    "device": "Phone A (12 GB)",
     "kind": "phone",
     "tok_s": 6.22,
     "model_gb": 7.1,
