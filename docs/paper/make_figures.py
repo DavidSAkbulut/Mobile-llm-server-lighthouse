@@ -173,6 +173,62 @@ def fig_speculative():
     save(fig, "fig_speculative")
 
 
+def fig_nodes():
+    """Answer speed of the two phones, mean and standard deviation over five runs."""
+    rows = [r for r in DATA["repeated"]["rows"] if r["model"] in ("0.5B Q4_0", "1.5B Q4_0", "3B Q4_0")]
+    names = [r["model"].replace(" Q4_0", "") for r in rows]
+    fig, ax = plt.subplots(figsize=(COLUMN_IN, 1.75))
+    x = range(len(rows))
+    w = 0.36
+    for off, key, color, label in ((-w / 2 - 0.01, "poco", BLUE, "Poco X6 (Snapdragon 7s Gen 2)"),
+                                   (w / 2 + 0.01, "mi", ORANGE, "Mi 10T Lite (Snapdragon 750G)")):
+        mean = [r[key]["gen_tps"][0] for r in rows]
+        sd = [r[key]["gen_tps"][1] for r in rows]
+        bars = ax.bar([i + off for i in x], mean, w, color=color, label=label,
+                      yerr=sd, error_kw=dict(ecolor=TEXT, elinewidth=0.6, capsize=1.5, capthick=0.6))
+        for b, m, s in zip(bars, mean, sd):
+            ax.annotate(f"{m:.1f}", (b.get_x() + b.get_width() / 2, m + s), xytext=(0, 1.5),
+                        textcoords="offset points", ha="center", va="bottom", fontsize=6.5)
+    ax.set_xticks(list(x), [f"Qwen2.5 {n}" for n in names])
+    ax.set_ylabel("Answer speed (tokens/s)")
+    ax.set_ylim(0, 33)
+    ax.legend(loc="upper right")
+    save(fig, "fig_nodes")
+
+
+def fig_compare():
+    """3B answer speed and model memory: two phones, a laptop GPU and a projected desktop GPU."""
+    c = DATA["compare"]["rows"]
+    names = [r["device"] for r in c]
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(COLUMN_IN, 2.55), gridspec_kw=dict(hspace=0.75))
+    for ax, key, label, fmt, scale in ((a1, "tok_s", "Qwen2.5 3B Q4_0 answer speed, one stream (tokens/s, log scale)",
+                                        lambda v: f"{v:.1f}" if v < 100 else f"{v:.0f}", "log"),
+                                       (a2, "model_gb", "Memory available for model weights (GB)",
+                                        lambda v: f"{v:.1f}", "linear")):
+        vals = [r[key] for r in c]
+        colors = [BLUE if r["kind"] == "phone" else ORANGE for r in c]
+        bars = ax.barh(names, vals, height=0.6, color=colors)
+        for b, r in zip(bars, c):
+            if r.get("projected"):
+                b.set_hatch("//////")
+                b.set_facecolor("white")
+                b.set_edgecolor(ORANGE)
+                b.set_linewidth(0.8)
+        for b, v in zip(bars, vals):
+            ax.annotate(fmt(v), (v, b.get_y() + b.get_height() / 2), xytext=(2, 0),
+                        textcoords="offset points", va="center", fontsize=6.5)
+        ax.set_xscale(scale)
+        ax.invert_yaxis()
+        ax.grid(axis="y", visible=False)
+        ax.grid(axis="x", visible=True)
+        ax.set_xlabel(label, fontsize=6.5)
+    a1.set_xlim(1, 3000)
+    a1.set_xticks([1, 10, 100, 1000], ["1", "10", "100", "1000"])
+    a1.minorticks_off()
+    a2.set_xlim(0, 38)
+    save(fig, "fig_compare")
+
+
 def box(ax, x, y, w, h, title, lines, fill="#f4f7fc", edge=BLUE):
     ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.006,rounding_size=0.012",
                                 linewidth=0.8, edgecolor=edge, facecolor=fill))
@@ -246,6 +302,7 @@ def fig_mesh():
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for f in (fig_architecture, fig_formats, fig_slices, fig_kernels, fig_prefix, fig_speculative, fig_mesh):
+    for f in (fig_architecture, fig_formats, fig_slices, fig_kernels, fig_prefix, fig_speculative, fig_mesh,
+              fig_nodes, fig_compare):
         f()
     print("figures written to", OUT)

@@ -96,16 +96,16 @@
         </div>
         <div class="figures">
           <figure class="figure-tile glass figure-tile--wide">
-            <p class="figure-tile__value num">263<span class="unit">tokens/s</span></p>
-            <figcaption>Prompt reading on the CPU with a Q4_0 model: 546 tokens in 2.1 s.</figcaption>
+            <p class="figure-tile__value num">348<span class="unit">tokens/s</span></p>
+            <figcaption>Prompt reading on the CPU with Qwen2.5 0.5B Q4_0, mean of five runs.</figcaption>
           </figure>
           <figure class="figure-tile glass figure-tile--tall">
             <p class="figure-tile__value num">0.14<span class="unit">s</span></p>
             <figcaption>The second turn of a 740-token chat, down from 2.7 s: the shared start of the prompt is kept.</figcaption>
           </figure>
           <figure class="figure-tile glass">
-            <p class="figure-tile__value num">13<span class="unit">%</span></p>
-            <figcaption>Faster answers from Qwen2.5 3B with Qwen2.5 0.5B drafting. Same answers.</figcaption>
+            <p class="figure-tile__value num">6.2<span class="unit">tokens/s</span></p>
+            <figcaption>Qwen2.5 3B answering on the CPU, mean of five runs. A laptop GPU is 9 times faster.</figcaption>
           </figure>
           <figure class="figure-tile glass figure-tile--honest">
             <p class="figure-tile__value num">2 to 7<span class="unit">times slower</span></p>
@@ -226,8 +226,8 @@
 
     <section class="paper container" id="paper" aria-labelledby="paper-head">
       <div class="paper__copy">
-        <h2 id="paper-head" class="paper__title">Phones as AI Hardware</h2>
-        <p class="section-lede">Measuring and tuning the ARM64 node of a low-cost inference mesh.</p>
+        <h2 id="paper-head" class="paper__title">Mid-Range Phones as LLM Inference Nodes</h2>
+        <p class="section-lede">Repeated measurements on two ARM64 phones and a comparison with discrete GPUs.</p>
         <div class="paper__actions">
           <a class="button button--primary" href="./paper/lighthouse-paper.pdf">Read the paper</a>
           <a class="button button--glass" href="./paper/paper.html">Open the web version</a>

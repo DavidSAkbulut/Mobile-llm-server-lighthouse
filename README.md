@@ -280,7 +280,7 @@ The core of a local AI server is in place: llama.cpp inference, the Android app,
 - [x] OpenCL keeps the screen responsive: the prompt goes to the GPU in 64-token slices with a short pause, so the phone no longer freezes. Still 2-7x slower than the CPU on an Adreno 710, so it stays experimental and off by default
 
 **Done since v1.5.1 (next release)**
-- [x] Speculative decoding: a small draft model guesses a few tokens and the main model checks them in one pass; answers stay identical. The app picks an installed model at most a quarter of the main model's size (Models tab, on by default, CPU only). Measured: Qwen2.5 3B answers 13% faster with Qwen2.5 0.5B as draft; for 1.5B the draft is too slow to help, so none is used
+- [x] Speculative decoding: a small draft model guesses a few tokens and the main model checks them in one pass; answers stay identical. The app picks an installed model at most a quarter of the main model's size (Models tab, on by default, CPU only). Measured with Qwen2.5 0.5B as draft: Qwen2.5 3B answers 13% faster on short questions but 34% slower (Poco X6) and 42% slower (Mi 10T Lite) when summarizing a 400-word text, where only half the guesses are kept; for 1.5B the draft is too slow to help, so none is used. Next: switch drafting off when a conversation's acceptance is too low
 
 ### Preparation for v2.0
 
@@ -340,7 +340,27 @@ The goal is a personal AI server that is easy to assemble, useful for everyday w
 
 ## Benchmarks
 
-The measurements, method and an analytical model, with the design of a phone mesh derived from them, are written up as a paper: [Phones as AI Hardware (PDF)](docs/paper/lighthouse-paper.pdf).
+The measurements, method and an analytical model, with the design of a phone mesh derived from them, are written up as a paper: [Mid-Range Phones as LLM Inference Nodes (PDF)](docs/paper/lighthouse-paper.pdf).
+
+**Repeated runs on two phones** (December 2026): five runs each, a 496-token prompt whose first words change every run so
+the prefix cache cannot help, CPU with four threads, measured with [`tools/bench/repeat.sh`](tools/bench/repeat.sh);
+mean ± standard deviation in tokens per second.
+
+| Model (Qwen2.5, Q4_0) | Poco X6, prompt | Poco X6, answer | Mi 10T Lite, prompt | Mi 10T Lite, answer |
+|---|---|---|---|---|
+| 0.5B | 348 ± 4 | 21.5 ± 3.8 | 74.3 ± 1.0 | 15.5 ± 0.1 |
+| 1.5B | 112 ± 1 | 10.9 ± 0.6 | 24.8 ± 0.7 | 6.0 ± 0.2 |
+| 3B | 48.6 ± 3.4 | 6.2 ± 0.2 | 12.3 ± 0.1 | 3.33 ± 0.04 |
+| 3B with 0.5B draft | 46.1 ± 1.5 | 4.1 ± 0.3 | 12.3 ± 0.1 | 1.9 ± 0.1 |
+
+The same 3B file on a laptop GTX 1650 Ti (Ollama, CUDA) answers at 57.2 tokens/s, 9x the Poco. Phones are no match
+for a GPU in speed; what they add is model memory, 7.1 GB usable on a 12 GB phone. The paper has the full comparison.
+
+```bash
+ADB=/path/to/adb LH_JSON=out.json tools/bench/repeat.sh qwen2.5-3b-instruct-q4_0 false 5   # model, draft, runs
+```
+
+The single-run table below is from an earlier build; it is kept for the GPU rows and the screen measurements.
 
 Qwen2.5 0.5B Instruct on a Xiaomi 23122PCD1G (Snapdragon 7s Gen 2, Adreno 710 GPU, Android 16), one
 request with a 546-token prompt and a short answer, measured with [`tools/bench/bench.sh`](tools/bench/bench.sh)
