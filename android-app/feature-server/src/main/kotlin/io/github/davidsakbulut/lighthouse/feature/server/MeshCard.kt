@@ -80,7 +80,8 @@ internal fun MeshCard(
             }
             SwitchRow(
                 "Lend this phone to split models",
-                if (mesh.lend) "Other phones of the mesh may run part of a large model here. Its own model then has less RAM."
+                if (mesh.lend) "Other phones of the mesh may run part of a large model here. This phone's own model is " +
+                    "unloaded when their layers arrive."
                 else "Off: other phones cannot use this phone's RAM.",
                 mesh.lend, actions.onLend,
             )

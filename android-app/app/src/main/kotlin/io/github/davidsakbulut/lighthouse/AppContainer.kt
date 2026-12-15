@@ -15,7 +15,10 @@ import io.github.davidsakbulut.lighthouse.service.ApiKeyStore
 import io.github.davidsakbulut.lighthouse.service.MeshSettings
 import io.github.davidsakbulut.lighthouse.server.mesh.MeshConfig
 import io.github.davidsakbulut.lighthouse.server.mesh.LayerOffer
+import io.github.davidsakbulut.lighthouse.inference.LayerPlanner
 import io.github.davidsakbulut.lighthouse.inference.LayerSplit
+import io.github.davidsakbulut.lighthouse.inference.Lender
+import kotlinx.coroutines.launch
 import io.github.davidsakbulut.lighthouse.service.LayerService
 import io.github.davidsakbulut.lighthouse.server.mesh.MeshIdentity
 import io.github.davidsakbulut.lighthouse.service.PortSettings
@@ -112,6 +115,7 @@ class AppContainer(context: Context) {
         log = { android.util.Log.i("LighthouseMesh", it) },
         freeMemoryMb = ::freeMemoryMb,
         tuneLayerSocket = ::fastKeepAlive,
+        onLayerLink = ::onLayerLink,
     )
 
     /**
@@ -132,10 +136,24 @@ class AppContainer(context: Context) {
         }
     }
 
+    /**
+     * RAM a split could use here: what is free plus what this phone's own model holds, since
+     * a lending phone frees its model when layers arrive and a splitting one replaces it.
+     */
     private fun freeMemoryMb(): Long {
         val info = android.app.ActivityManager.MemoryInfo()
         appContext.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(info)
-        return info.availMem / (1024 * 1024)
+        val ownModel = engine.loadedMemoryBytes.coerceAtLeast(0)
+        return (info.availMem + ownModel) / (1024 * 1024)
+    }
+
+    /** Another phone opened a layer link: free this phone's own model to make room for its layers. */
+    private fun onLayerLink() {
+        val own = engine.loadedModelId ?: return
+        appScope.launch {
+            android.util.Log.i("LighthouseMesh", "lending layers: unloading $own to make room")
+            models.unload(own)
+        }
     }
 
     /** Runs the layer server process exactly while the mesh config lends layers, on its port. */
@@ -149,18 +167,20 @@ class AppContainer(context: Context) {
 
     /**
      * Splits a model across the phones that lend layers when it does not fit here (or always, when
-     * measuring), in proportion to the RAM each has free. Null keeps it on this phone.
+     * measuring); [LayerPlanner] decides which phones and how much each takes. Null keeps it here.
      */
     private fun planSplit(fileBytes: Long, fitsHere: Boolean): LayerSplit? {
         val state = mesh.current()
         if (!state.enabled || !state.split || (fitsHere && !mesh.splitAlways)) return null
-        val peers = server.layerPeers().filter { it.freeMb >= MIN_LEND_MB }
-        if (peers.isEmpty()) return null
-        val remote = peers.sumOf { it.freeMb }.toDouble()
-        val local = freeMemoryMb().coerceAtLeast(1).toDouble()
-        val share = (remote / (remote + local)).toFloat().coerceIn(0.05f, 0.95f)
-        android.util.Log.i("LighthouseMesh", "split ${fileBytes / (1024 * 1024)} MiB: ${"%.0f".format(share * 100)}% on ${peers.map { it.name }}")
-        return LayerSplit(peers.map { it.endpoint }, share)
+        val lenders = server.layerPeers().map { Lender(it.name, it.endpoint, it.freeMb) }
+        val modelMb = fileBytes / (1024 * 1024)
+        val split = LayerPlanner.plan(modelMb, freeMemoryMb(), lenders, force = fitsHere) ?: return null
+        val names = split.endpoints.map { e -> lenders.first { it.endpoint == e }.name }
+        android.util.Log.i(
+            "LighthouseMesh",
+            "split $modelMb MiB: " + names.zip(split.shares).joinToString { (n, s) -> "$n ${"%.0f".format(s * 100)}%" },
+        )
+        return split
     }
 
     /** Null while mesh is off. */
@@ -182,12 +202,6 @@ class AppContainer(context: Context) {
         /** Then the layer door and, on 127.0.0.1 only, the layer server: 8080 → 8082 and 8083. */
         fun meshLayerOffer(httpPort: Int): LayerOffer =
             if (httpPort <= 65532) LayerOffer(httpPort + 2, httpPort + 3) else LayerOffer(httpPort - 2, httpPort - 3)
-
-        /**
-         * A lending phone holds its layers plus a compute buffer of ~300 MiB; with less RAM free
-         * than this, Android's low-memory killer ends its layer process mid-answer (seen on 4 GB).
-         */
-        private const val MIN_LEND_MB = 1_536L
 
         private const val TCP_KEEPIDLE = 4
         private const val TCP_KEEPINTVL = 5

@@ -37,6 +37,12 @@ class LlamaCppEngine : InferenceEngine {
     @Volatile private var loadedConfig: ModelLoadConfig? = null
     /** Read once at load: status polls must never wait on the model lock during a long load. */
     @Volatile private var loadedBytes: Long = 0L
+
+    /** The loaded model's id, or null; readable from any thread without waiting. */
+    val loadedModelId: String? get() = loadedConfig?.modelId
+
+    /** Memory the loaded model (and its draft) holds, 0 when none is loaded. */
+    val loadedMemoryBytes: Long get() = if (loadedConfig != null) loadedBytes else 0L
     @Volatile private var loadedAccelerator: String? = null
     @Volatile private var contextTokens: Int = 4096
     private val gpus: List<Accelerator> by lazy {
@@ -63,7 +69,7 @@ class LlamaCppEngine : InferenceEngine {
             releaseHandleLocked()
             val split = config.split
             val handle = if (split != null) {
-                LlamaCppJni.nativeLoadModelSplit(config.modelPath, split.endpoints.toTypedArray(), split.remoteShare)
+                LlamaCppJni.nativeLoadModelSplit(config.modelPath, split.endpoints.toTypedArray(), split.shares.toFloatArray())
             } else {
                 LlamaCppJni.nativeLoadModel(
                     modelPath = config.modelPath,

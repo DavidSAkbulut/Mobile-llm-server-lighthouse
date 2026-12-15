@@ -87,6 +87,8 @@ class LighthouseServer(
     freeMemoryMb: () -> Long = { 0 },
     /** Sets TCP keep-alive timing on layer links; the platform's way differs (see [LayerTunnel]). */
     private val tuneLayerSocket: (java.net.Socket) -> Unit = { it.keepAlive = true },
+    /** Another phone was let in to this phone's layer server. */
+    private val onLayerLink: () -> Unit = {},
 ) {
     @Volatile private var server: EmbeddedServer<*, *>? = null
 
@@ -103,7 +105,7 @@ class LighthouseServer(
     }
     private val gateway = config.mesh?.let { MeshGateway(it.identity, config.host, it.tlsPort, config.port, log) }
     private val layerDoor = mesh?.let { node ->
-        node.config.layers?.let { MeshLayers.door(node.config.identity, node.auth, config.host, it, log, tuneLayerSocket) }
+        node.config.layers?.let { MeshLayers.door(node.config.identity, node.auth, config.host, it, log, tuneLayerSocket, onLayerLink) }
     }
     /** Open tunnels to peers' layer doors, by peer id, certificate and address. */
     private val tunnels = java.util.concurrent.ConcurrentHashMap<String, LayerTunnel>()

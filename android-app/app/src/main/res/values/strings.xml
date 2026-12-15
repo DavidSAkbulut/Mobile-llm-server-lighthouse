@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">Lighthouse</string>
     <string name="channel_server">Local server</string>
+    <string name="channel_layers">Lending to the mesh</string>
+    <string name="notification_layers">Lending RAM to a model split across phones</string>
     <string name="notification_title">LLM-Mobile-Lighthouse is running</string>
     <string name="notification_open">Open %1$s on another device</string>
     <string name="notification_starting">Starting the server…</string>

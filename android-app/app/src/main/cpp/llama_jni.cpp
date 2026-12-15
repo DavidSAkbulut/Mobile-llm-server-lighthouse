@@ -442,6 +442,8 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
 }
 
 // ---- Layer split across phones (ggml RPC) ----------------------------------------------------
+
+static constexpr int32_t SPLIT_UBATCH = 128;
 // The endpoints are local ends of encrypted tunnels (127.0.0.1:port) that the app opened to the
 // other phones; ggml-rpc itself has neither encryption nor authentication.
 
@@ -466,10 +468,12 @@ static int32_t gguf_layer_count(const std::string& path) {
     return n;
 }
 
-// remoteShare: the fraction of layers the other phones take (0..1); the rest stay on this CPU.
+// shares[i]: the fraction of the layers the phone behind endpoints[i] takes; the rest stay on
+// this CPU. llama.cpp gives the last device the last layers and the output layer, the heaviest
+// part with the largest compute buffer, so the app lists the phone with the most room last.
 JNIEXPORT jlong JNICALL
 Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeLoadModelSplit(
-        JNIEnv* env, jobject, jstring modelPath, jobjectArray endpoints, jfloat remoteShare) {
+        JNIEnv* env, jobject, jstring modelPath, jobjectArray endpoints, jfloatArray shares) {
     ggml_backend_reg_t rpc = rpc_backend();
     if (!rpc) {
         LOGE("This build has no RPC backend");
@@ -481,7 +485,11 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     std::string path = jstring_to_std(env, modelPath);
 
     std::vector<ggml_backend_dev_t> devices;
+    std::vector<float> device_share;
     jsize count = env->GetArrayLength(endpoints);
+    if (env->GetArrayLength(shares) != count) return 0L;
+    std::vector<float> share_of(count);
+    env->GetFloatArrayRegion(shares, 0, count, share_of.data());
     for (jsize i = 0; i < count; ++i) {
         auto js = (jstring)env->GetObjectArrayElement(endpoints, i);
         std::string endpoint = jstring_to_std(env, js);
@@ -491,22 +499,32 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
             LOGE("Layer phone at %s did not answer", endpoint.c_str());
             return 0L;
         }
-        for (size_t d = 0; d < ggml_backend_reg_dev_count(reg); ++d) devices.push_back(ggml_backend_reg_dev_get(reg, d));
+        size_t n_dev = ggml_backend_reg_dev_count(reg);
+        for (size_t d = 0; d < n_dev; ++d) {
+            devices.push_back(ggml_backend_reg_dev_get(reg, d));
+            device_share.push_back(std::max(share_of[i], 0.0f) / (float)n_dev);
+        }
     }
-    if (devices.empty()) return 0L;
+    if (devices.empty() || devices.size() > llama_max_devices()) return 0L;
     devices.push_back(nullptr);
+    float share = 0.0f;
+    for (float s : device_share) share += s;
 
     int32_t n_layer = gguf_layer_count(path);
     if (n_layer <= 0) {
         LOGE("Cannot read the layer count of %s", path.c_str());
         return 0L;
     }
-    float share = std::min(std::max((float)remoteShare, 0.0f), 1.0f);
+    share = std::min(std::max(share, 0.0f), 1.0f);
     int32_t remote = std::min(std::max((int32_t)(n_layer * share + 0.5f), 1), n_layer);
+    // Proportions between the phones; without them llama.cpp would go by each one's free memory.
+    std::vector<float> split(llama_max_devices(), 0.0f);
+    for (size_t d = 0; d < device_share.size(); ++d) split[d] = device_share[d];
 
     llama_model_params mparams = llama_model_default_params();
     mparams.devices = devices.data();
-    mparams.n_gpu_layers = remote; // the "offloaded" layers go to the RPC devices, by their free memory
+    mparams.tensor_split = split.data();
+    mparams.n_gpu_layers = remote; // the "offloaded" layers go to the RPC devices
     llama_model* model = llama_model_load_from_file(path.c_str(), mparams);
     if (!model) {
         LOGE("Split load failed: %s", path.c_str());
@@ -723,7 +741,9 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         slot.n_batch = n_batch;
         cparams.n_ctx = (uint32_t)slot.n_ctx;
         cparams.n_batch = (uint32_t)n_batch;
-        cparams.n_ubatch = (uint32_t)n_batch;
+        // A split model: each lending phone keeps a compute buffer the size of one micro-batch;
+        // smaller ones cost some prompt speed but let phones with little RAM take part.
+        cparams.n_ubatch = (uint32_t)(handle && handle->remote_layers > 0 ? std::min(n_batch, SPLIT_UBATCH) : n_batch);
         slot.ctx = llama_init_from_model(model, cparams);
     }
     llama_context* ctx = slot.ctx;

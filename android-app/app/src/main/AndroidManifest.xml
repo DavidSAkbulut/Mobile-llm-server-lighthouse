@@ -53,7 +53,12 @@
         <service
             android:name=".service.LayerService"
             android:exported="false"
-            android:process=":layers" />
+            android:foregroundServiceType="specialUse"
+            android:process=":layers">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Lends this phone's CPU and RAM to a large model split across the user's own phones on the same Wi-Fi" />
+        </service>
 
     </application>
 

@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -117,6 +118,8 @@ fun ServerScreen(
             MeshCard(state.mesh, running = state.status != ServerUiState.Status.Stopped, copied, copy, meshActions)
 
             WebSearchCard(state.webSearch, onWebSearchEnabled)
+
+            AboutCard()
 
             SectionCard("Models") {
                 Text(
@@ -372,5 +375,20 @@ private fun ServerScreenPreview() {
             onStart = {}, onStop = {}, onOpen = {}, onShare = {}, onManageModels = {},
             onApiKeyEnabled = {}, onNewApiKey = {}, onWebSearchEnabled = {}, onPort = {},
         )
+    }
+}
+
+/** The project's website, opened in the phone's browser. */
+const val WEBSITE_URL = "https://davidsakbulut.github.io/Mobile-llm-server-lighthouse/"
+
+@Composable
+private fun AboutCard() {
+    val uri = LocalUriHandler.current
+    SectionCard("About") {
+        Muted("Guides, measurements and the newest version are on the website.")
+        OutlinedButton(onClick = { runCatching { uri.openUri(WEBSITE_URL) } }, modifier = Modifier.fillMaxWidth()) {
+            Text("Open the website")
+        }
+        Muted(WEBSITE_URL)
     }
 }

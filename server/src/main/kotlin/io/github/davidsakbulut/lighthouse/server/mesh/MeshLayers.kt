@@ -31,7 +31,12 @@ object MeshLayers {
         offer: LayerOffer,
         log: (String) -> Unit = {},
         tuneSocket: (Socket) -> Unit = {},
-    ) = MeshGateway(identity, host, offer.doorPort, offer.serverPort, log, admit = { socket -> admitted(socket, auth) }, tuneSocket = tuneSocket)
+        onAdmitted: () -> Unit = {},
+    ) = MeshGateway(
+        identity, host, offer.doorPort, offer.serverPort, log,
+        admit = { socket -> admitted(socket, auth).also { if (it) runCatching(onAdmitted) } },
+        tuneSocket = tuneSocket,
+    )
 
     /** The signed hello a tunnel sends first: "name: value" pairs separated by tabs, one line. */
     internal fun hello(auth: MeshAuth, nodeId: String): ByteArray =

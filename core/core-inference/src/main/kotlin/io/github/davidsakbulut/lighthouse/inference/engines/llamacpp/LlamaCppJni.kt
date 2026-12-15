@@ -15,8 +15,8 @@ internal object LlamaCppJni {
 
     external fun nativeUnloadModel(modelHandle: Long)
 
-    /** Loads with [remoteShare] of the layers on the phones behind [endpoints] ("127.0.0.1:port" tunnel ends). */
-    external fun nativeLoadModelSplit(modelPath: String, endpoints: Array<String>, remoteShare: Float): Long
+    /** Loads with [shares] of the layers on the phones behind [endpoints] ("127.0.0.1:port" tunnel ends). */
+    external fun nativeLoadModelSplit(modelPath: String, endpoints: Array<String>, shares: FloatArray): Long
 
     external fun nativeModelRemoteLayers(modelHandle: Long): Int
 

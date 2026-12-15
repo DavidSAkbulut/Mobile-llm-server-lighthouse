@@ -63,14 +63,20 @@ data class ModelLoadConfig(
 
 /**
  * A layer split: [endpoints] are the local ends ("127.0.0.1:port") of tunnels to the phones that
- * hold layers, and [remoteShare] is the fraction of the layers they take, between 0 and 1.
+ * hold layers, and [shares] the fraction of the layers each takes, in the same order. The last
+ * phone also gets the output layer, so it should be the one with the most room.
  */
-data class LayerSplit(val endpoints: List<String>, val remoteShare: Float) {
+data class LayerSplit(val endpoints: List<String>, val shares: List<Float>) {
     init {
         require(endpoints.isNotEmpty()) { "a split needs at least one phone" }
+        require(endpoints.size == shares.size) { "one share per phone" }
         require(endpoints.all { it.startsWith("127.0.0.1:") }) { "split endpoints must be local tunnel ends" }
-        require(remoteShare > 0f && remoteShare <= 1f) { "remoteShare must be in (0, 1]" }
+        require(shares.all { it > 0f }) { "every phone takes some layers" }
+        require(shares.sum() <= 1.0001f) { "the phones cannot take more than the whole model" }
     }
+
+    /** The fraction of the model on other phones. */
+    val remoteShare: Float get() = shares.sum().coerceAtMost(1f)
 }
 
 sealed interface ModelLoadResult {
