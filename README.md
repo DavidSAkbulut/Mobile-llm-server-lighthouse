@@ -269,6 +269,8 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] OpenCL keeps the screen responsive: the prompt goes to the GPU in 64-token slices with a short pause, so the phone no longer freezes. Still 2-7x slower than the CPU on an Adreno 710, so it stays experimental and off by default
 
 **Next**
+- [x] Prefix cache: the last request's context is kept, so the next one reads only its new part (a chat resends the whole conversation each turn, an agent the same long system prompt). Measured: the second turn of a 740-token chat reads its prompt in 0.14 s instead of 2.7 s
+- [ ] Speculative decoding: a small draft model guesses a few tokens and the larger model checks them in one pass, for faster answers from 1.5B-4B models on the CPU
 - [ ] Voice input: record or attach audio in the chat; on-device speech-to-text (whisper.cpp) so the model understands voice recordings, plus an OpenAI-compatible `/v1/audio/transcriptions`
 - [ ] v2.0: Mesh LLM, inference spread across several phones on the same network
 - [ ] v3.0: On-device AI agent, an Android agent system modelled on [PalmClaw](https://github.com/ModalityDance/PalmClaw)'s design and written for Lighthouse (PalmClaw is AGPL-3.0, so its ideas are reused, not its code):
@@ -306,6 +308,12 @@ What follows from it:
 - On this phone's GPU every format is 2-7x slower than the CPU, so OpenCL stays experimental and
   off by default. Small slices with a pause keep the screen responsive; bigger ones are slower and
   freeze it.
+- Why the GPU is slow here (OpenCL kernel timing, `-PclProfiling=true` debug build): the GPU is busy
+  98% of the prompt time, so copies between CPU and GPU are not the cause. 40% goes to the K and V
+  projections: llama.cpp uses its fast Adreno kernels only for weights with at least 512 output rows,
+  and Qwen2.5 0.5B's have 128 (Qwen2.5 1.5B and Gemma 3 1B have 256; Llama 3.2 and Qwen3 are above
+  512). Another 36% goes to attention, which runs without flash attention because Adreno's compiler
+  crashes on that kernel. The matrix work on the fast kernels takes only 1.6 s of the 10.8 s.
 
 To measure your own phone: install a debug build, put the model on it, then
 

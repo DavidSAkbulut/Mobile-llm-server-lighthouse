@@ -163,12 +163,58 @@ static std::string format_chat(const llama_model* model,
 
 extern "C" {
 
+// The context of the last finished request, kept so the next one can skip the part of its
+// prompt it shares with it (a chat resends the whole conversation each turn; an agent resends
+// the same long system prompt). tokens is exactly what the context's KV cache holds.
+struct lh_cached_ctx {
+    llama_context* ctx = nullptr;
+    std::vector<llama_token> tokens;
+    int32_t n_ctx = 0;
+    int32_t n_batch = 0;
+};
+
 // A loaded model and how many of its layers run on the GPU (0 = CPU only).
 struct lh_model {
     llama_model* model;
     int32_t gpu_layers;
     bool opencl; // layers on the OpenCL GPU
+    std::mutex cache_mutex;
+    lh_cached_ctx cache; // empty while a request has it checked out
 };
+
+// Takes the cached context if it fits this request; requests running at the same time get
+// their own fresh context instead.
+static lh_cached_ctx take_cached(lh_model* m, int32_t need_ctx, int32_t n_batch) {
+    std::lock_guard<std::mutex> lock(m->cache_mutex);
+    lh_cached_ctx out;
+    std::swap(out, m->cache);
+    if (out.ctx && (out.n_ctx < need_ctx || out.n_batch != n_batch)) {
+        llama_free(out.ctx);
+        out = lh_cached_ctx{};
+    }
+    return out;
+}
+
+// Hands a context back for the next request; the newest one wins.
+static void return_cached(lh_model* m, lh_cached_ctx c) {
+    std::lock_guard<std::mutex> lock(m->cache_mutex);
+    if (m->cache.ctx) llama_free(m->cache.ctx);
+    m->cache = std::move(c);
+}
+
+// How many leading tokens two prompts share.
+static size_t common_prefix(const std::vector<llama_token>& a, const std::vector<llama_token>& b) {
+    size_t n = std::min(a.size(), b.size()), i = 0;
+    while (i < n && a[i] == b[i]) ++i;
+    return i;
+}
+
+// Size a new context for the request and a little more, so the next turn of the same
+// conversation (a bit longer) still fits and keeps the cache.
+static int32_t round_ctx(int64_t want, int32_t max_ctx) {
+    int64_t rounded = (want + 1023) / 1024 * 1024;
+    return (int32_t)(rounded < max_ctx ? rounded : max_ctx);
+}
 
 // Context settings the GPU needs. Adreno's OpenCL compiler crashes (in its 64-bit integer
 // emulation pass) on ggml's flash-attention kernel, killing the app, so attention runs
@@ -300,6 +346,15 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         JNIEnv* env, jobject, jstring modelPath, jint /*contextLength*/, jint gpuLayers, jint /*threads*/) {
     init_backend();
     std::string path = jstring_to_std(env, modelPath);
+#ifdef LIGHTHOUSE_CL_PROFILING
+    // llama.cpp writes cl_profiling.csv into the working directory, which is "/" in an app:
+    // use the app's files folder (the models folder's parent) instead.
+    {
+        std::string dir = path.substr(0, path.find_last_of('/'));
+        dir = dir.substr(0, dir.find_last_of('/'));
+        if (chdir(dir.c_str()) == 0) LOGI("OpenCL profiling: writing cl_profiling.csv to %s", dir.c_str());
+    }
+#endif
     bool want_gpu = gpuLayers != 0 && has_gpu();
 
     static ggml_backend_dev_t no_devices[] = { nullptr };
@@ -340,7 +395,11 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     int32_t gpu = on_gpu ? (gpuLayers < 0 || gpuLayers > n_layer ? n_layer : gpuLayers) : 0;
     LOGI("Model loaded: n_params=%llu, gpu layers %d/%d", (unsigned long long)llama_model_n_params(model), gpu, n_layer);
     bool opencl = on_gpu && std::any_of(gpus.begin(), gpus.end(), [](ggml_backend_dev_t d) { return d && is_opencl(d); });
-    return reinterpret_cast<jlong>(new lh_model{model, gpu, opencl});
+    auto* m = new lh_model();
+    m->model = model;
+    m->gpu_layers = gpu;
+    m->opencl = opencl;
+    return reinterpret_cast<jlong>(m);
 }
 
 JNIEXPORT void JNICALL
@@ -348,6 +407,7 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         JNIEnv*, jobject, jlong modelHandle) {
     lh_model* m = as_model(modelHandle);
     if (!m) return;
+    if (m->cache.ctx) llama_free(m->cache.ctx);
     llama_model_free(m->model);
     delete m;
 }
@@ -460,28 +520,21 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         fail(msg.c_str());
         return;
     }
-    // Allocate only what this request can use: the KV cache grows with n_ctx.
+    // The KV cache grows with n_ctx: allocate what this request can use, rounded up a little.
     int64_t want = (int64_t)n_prompt + (maxTokens > 0 ? maxTokens : 2048) + 1;
-    int32_t n_ctx = (int32_t)(want < max_ctx ? want : max_ctx);
+    int32_t need_ctx = (int32_t)(want < max_ctx ? want : max_ctx);
 
-    llama_context_params cparams = llama_context_default_params();
-    apply_gpu_quirks(cparams, handle);
-    cparams.n_ctx = (uint32_t)n_ctx;
     // The prompt is read in slices of this size: a long one (a big attached file) then needs far
     // less memory than one huge batch, and a cancel is noticed between slices.
     const bool on_opencl = handle && handle->opencl;
     const int32_t slice = on_opencl ? prop_int("debug.lighthouse.cl_slice", OPENCL_PROMPT_SLICE, 8, PROMPT_BATCH) : PROMPT_BATCH;
     const int32_t pause_ms = on_opencl ? prop_int("debug.lighthouse.cl_pause_ms", OPENCL_SLICE_PAUSE_MS, 0, 100) : 0;
-    const int32_t n_batch = n_prompt < slice ? n_prompt : slice;
-    cparams.n_batch = (uint32_t)n_batch;
-    cparams.n_ubatch = (uint32_t)n_batch;
-    cparams.n_threads = threads > 0 ? threads : 4;
-    cparams.n_threads_batch = cparams.n_threads;
+    const int32_t n_batch = slice;
+    const int32_t n_threads = threads > 0 ? threads : 4;
 
     std::atomic<bool> cancelled{false};
     // Lets llama.cpp stop mid-slice too; returns true to abort.
-    cparams.abort_callback = [](void* flag) { return static_cast<std::atomic<bool>*>(flag)->load(); };
-    cparams.abort_callback_data = &cancelled;
+    auto abort_cb = [](void* flag) { return static_cast<std::atomic<bool>*>(flag)->load(); };
 
     // Registered before the (possibly slow) context setup so an early cancel is not lost.
     {
@@ -493,12 +546,41 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         g_cancel_flags.erase(req);
     };
 
-    llama_context* ctx = cancelled.load() ? nullptr : llama_init_from_model(model, cparams);
+    lh_cached_ctx slot = take_cached(handle, need_ctx, n_batch);
+    if (!slot.ctx && !cancelled.load()) {
+        llama_context_params cparams = llama_context_default_params();
+        apply_gpu_quirks(cparams, handle);
+        slot.n_ctx = round_ctx(want, max_ctx);
+        slot.n_batch = n_batch;
+        cparams.n_ctx = (uint32_t)slot.n_ctx;
+        cparams.n_batch = (uint32_t)n_batch;
+        cparams.n_ubatch = (uint32_t)n_batch;
+        slot.ctx = llama_init_from_model(model, cparams);
+    }
+    llama_context* ctx = slot.ctx;
     if (!ctx) {
         unregister();
         fail(cancelled.load() ? "cancelled:The request was cancelled" : "Failed to create llama context");
         return;
     }
+    const int32_t n_ctx = slot.n_ctx;
+    llama_set_n_threads(ctx, n_threads, n_threads);
+    llama_set_abort_callback(ctx, abort_cb, &cancelled);
+
+    // Keep the part of the KV cache this prompt shares with the last one, drop the rest. At least
+    // one prompt token is always read again: its logits pick the first answer token.
+    size_t reuse = common_prefix(slot.tokens, tokens);
+    if (reuse >= (size_t)n_prompt) reuse = (size_t)n_prompt - 1;
+    llama_memory_t mem = llama_get_memory(ctx);
+    // A sliding-window cache (Gemma 3) has already dropped its oldest positions once a
+    // conversation outgrew the window, and some caches (recurrent) cannot cut in the middle:
+    // those start over.
+    if (reuse > 0 && llama_memory_seq_pos_min(mem, 0) > 0) reuse = 0;
+    if (!llama_memory_seq_rm(mem, -1, (llama_pos)reuse, -1)) {
+        llama_memory_clear(mem, true);
+        reuse = 0;
+    }
+    slot.tokens.assign(tokens.begin(), tokens.begin() + (std::ptrdiff_t)reuse);
 
     llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     // A mild repeat penalty keeps small models from looping on one phrase.
@@ -512,10 +594,11 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     std::string pending;
     bool ok = true;
     const auto t_start = std::chrono::steady_clock::now();
-    for (int32_t i = 0; ok && i < n_prompt && !cancelled.load(); i += n_batch) {
+    for (int32_t i = (int32_t)reuse; ok && i < n_prompt && !cancelled.load(); i += n_batch) {
         int32_t n = n_prompt - i < n_batch ? n_prompt - i : n_batch;
         int rc = llama_decode(ctx, llama_batch_get_one(tokens.data() + i, n));
-        if (rc != 0 && !cancelled.load()) { fail("llama_decode failed on prompt"); ok = false; }
+        if (rc != 0) { if (!cancelled.load()) fail("llama_decode failed on prompt"); ok = false; break; }
+        slot.tokens.insert(slot.tokens.end(), tokens.begin() + i, tokens.begin() + i + n);
         if (pause_ms > 0 && i + n < n_prompt) std::this_thread::sleep_for(std::chrono::milliseconds(pause_ms));
     }
     const auto t_prompt = std::chrono::steady_clock::now();
@@ -544,20 +627,29 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         }
 
         ++n_generated;
-        if (llama_decode(ctx, llama_batch_get_one(&token, 1)) != 0 && !cancelled.load()) {
-            fail("llama_decode failed during generation");
+        if (llama_decode(ctx, llama_batch_get_one(&token, 1)) != 0) {
+            if (!cancelled.load()) fail("llama_decode failed during generation");
             ok = false;
+            break;
         }
+        slot.tokens.push_back(token);
     }
 
     const auto t_end = std::chrono::steady_clock::now();
     auto ms = [](auto a, auto b) { return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count(); };
-    LOGI("timing: %s slice %d pause %d ms | prompt %d tok in %lld ms | gen %d tok in %lld ms",
+    LOGI("timing: %s slice %d pause %d ms | prompt %d tok (%zu cached) in %lld ms | gen %d tok in %lld ms",
          on_opencl ? "opencl" : (handle && handle->gpu_layers > 0 ? "gpu" : "cpu"), n_batch, pause_ms,
-         n_prompt, ms(t_start, t_prompt), n_generated, ms(t_prompt, t_end));
+         n_prompt, reuse, ms(t_start, t_prompt), n_generated, ms(t_prompt, t_end));
 
     llama_sampler_free(sampler);
-    llama_free(ctx);
+    // The abort flag lives on this stack frame: unhook it before the context outlives it.
+    llama_set_abort_callback(ctx, nullptr, nullptr);
+    if (!ok) {
+        // A failed or cancelled decode leaves the cache in an unknown state.
+        llama_memory_clear(mem, true);
+        slot.tokens.clear();
+    }
+    return_cached(handle, std::move(slot));
     unregister();
     if (ok) env->CallVoidMethod(callback, onDone, (jint)n_prompt, (jint)n_generated);
 }
