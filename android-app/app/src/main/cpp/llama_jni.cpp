@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <android/log.h>
+#include <sys/system_properties.h>
 #include <dlfcn.h>
 #include <unistd.h>
 #include <cstdio>
@@ -25,6 +26,23 @@
 
 static std::unordered_map<std::string, std::atomic<bool>*> g_cancel_flags;
 static constexpr int32_t PROMPT_BATCH = 512;
+
+// On an OpenCL GPU one slice is one long burst of GPU work, and while it runs the screen cannot
+// draw (a 512-token slice froze an Adreno 710 phone). Smaller slices with a short pause between
+// them leave the GPU to the screen in between. Tunable for testing with
+// `adb shell setprop debug.lighthouse.cl_slice 64` and `debug.lighthouse.cl_pause_ms 4`.
+static constexpr int32_t OPENCL_PROMPT_SLICE = 64;
+static constexpr int32_t OPENCL_SLICE_PAUSE_MS = 4;
+
+/** An integer Android system property, or [fallback] when unset or out of [lo, hi]. */
+static int32_t prop_int(const char* name, int32_t fallback, int32_t lo, int32_t hi) {
+    char value[PROP_VALUE_MAX] = {0};
+    if (__system_property_get(name, value) <= 0) return fallback;
+    char* end = nullptr;
+    long v = strtol(value, &end, 10);
+    if (end == value || v < lo || v > hi) return fallback;
+    return (int32_t)v;
+}
 
 // Cancels that came before their request reached native code (a client that left at once).
 // Kept briefly, under g_mutex; a request starting with one of these ids stops right away.
@@ -451,7 +469,10 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     cparams.n_ctx = (uint32_t)n_ctx;
     // The prompt is read in slices of this size: a long one (a big attached file) then needs far
     // less memory than one huge batch, and a cancel is noticed between slices.
-    const int32_t n_batch = n_prompt < PROMPT_BATCH ? n_prompt : PROMPT_BATCH;
+    const bool on_opencl = handle && handle->opencl;
+    const int32_t slice = on_opencl ? prop_int("debug.lighthouse.cl_slice", OPENCL_PROMPT_SLICE, 8, PROMPT_BATCH) : PROMPT_BATCH;
+    const int32_t pause_ms = on_opencl ? prop_int("debug.lighthouse.cl_pause_ms", OPENCL_SLICE_PAUSE_MS, 0, 100) : 0;
+    const int32_t n_batch = n_prompt < slice ? n_prompt : slice;
     cparams.n_batch = (uint32_t)n_batch;
     cparams.n_ubatch = (uint32_t)n_batch;
     cparams.n_threads = threads > 0 ? threads : 4;
@@ -490,11 +511,14 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
     int n_generated = 0;
     std::string pending;
     bool ok = true;
+    const auto t_start = std::chrono::steady_clock::now();
     for (int32_t i = 0; ok && i < n_prompt && !cancelled.load(); i += n_batch) {
         int32_t n = n_prompt - i < n_batch ? n_prompt - i : n_batch;
         int rc = llama_decode(ctx, llama_batch_get_one(tokens.data() + i, n));
         if (rc != 0 && !cancelled.load()) { fail("llama_decode failed on prompt"); ok = false; }
+        if (pause_ms > 0 && i + n < n_prompt) std::this_thread::sleep_for(std::chrono::milliseconds(pause_ms));
     }
+    const auto t_prompt = std::chrono::steady_clock::now();
     // Cancelled before any answer: report it, not an empty success.
     if (ok && cancelled.load()) {
         fail("cancelled:The request was cancelled");
@@ -525,6 +549,12 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
             ok = false;
         }
     }
+
+    const auto t_end = std::chrono::steady_clock::now();
+    auto ms = [](auto a, auto b) { return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count(); };
+    LOGI("timing: %s slice %d pause %d ms | prompt %d tok in %lld ms | gen %d tok in %lld ms",
+         on_opencl ? "opencl" : (handle && handle->gpu_layers > 0 ? "gpu" : "cpu"), n_batch, pause_ms,
+         n_prompt, ms(t_start, t_prompt), n_generated, ms(t_prompt, t_end));
 
     llama_sampler_free(sampler);
     llama_free(ctx);

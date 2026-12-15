@@ -263,7 +263,8 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] The chat page reloads by itself while the server opens a new port
 
 **Next**
-- [ ] Make OpenCL worth turning on: shorter GPU batches so the screen stays responsive, measure Q4_0/Q8_0 models (Qualcomm's kernels target those)
+- [x] OpenCL keeps the screen responsive: the prompt goes to the GPU in 64-token slices with a short pause, so the phone no longer freezes
+- [x] Measured on an Adreno 710 (Qwen2.5 0.5B, 546-token prompt): the GPU is 2-7x slower than the CPU for Q4_K_M, Q4_0 and Q8_0 alike, so OpenCL stays experimental and off by default. On the CPU, Q4_0 reads prompts 2.7x faster than Q4_K_M
 - [x] Notice a client that disconnects during a non-streaming request: the model stops within seconds instead of running to the end
 - [x] Hugging Face search inside the app (Models tab: search, pick a GGUF file, download; gated and split models are left out)
 - [ ] Voice input: record or attach audio in the chat; on-device speech-to-text (whisper.cpp) so the model understands voice recordings, plus an OpenAI-compatible `/v1/audio/transcriptions`
