@@ -15,6 +15,8 @@
   <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.1/Lighthouse-v1.5.1-arm64.apk">v1.5.1 (13.9 MB)</a>
   &nbsp;·&nbsp;
   <a href="https://davidsakbulut.github.io/Mobile-llm-server-lighthouse/"><b>🌐 Website</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://huggingface.co/datasets/DavidSAkbulut/Mobile-llm-server-lighthouse"><b>🤗 Paper and mesh data</b></a>
 </p>
 
 ---
@@ -337,7 +339,7 @@ The goal is a personal AI server that is easy to assemble, useful for everyday w
 
 ## Benchmarks
 
-The measurements, method and an analytical model, with the design of a phone mesh derived from them, are written up as a paper: [Commodity Smartphones as LLM Inference Nodes (PDF)](docs/paper/lighthouse-paper.pdf).
+The measurements, method and an analytical model, with the design of a phone mesh derived from them, are written up as a paper: [Commodity Smartphones as LLM Inference Nodes (PDF)](docs/paper/lighthouse-paper.pdf). The raw measurements, including the mesh runs, are on [Hugging Face](https://huggingface.co/datasets/DavidSAkbulut/Mobile-llm-server-lighthouse).
 
 **Phones measured** (named by hardware, not by model):
 
