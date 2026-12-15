@@ -8,7 +8,8 @@
 # Every run starts its prompt with a different number, so the prefix cache only holds the chat
 # template's first tokens; prompt speed is counted over the tokens that were actually read.
 # Prints one line per run, then a summary line; with LH_JSON=<file> also writes the runs as JSON.
-# Needs a debug build, adb, curl and python. Environment: LH_PACKAGE, LH_PORT, ADB, LH_SERIAL.
+# Needs a debug build, adb, curl and python. Environment: LH_PACKAGE, LH_PORT (8080), LH_LOCAL_PORT,
+# ADB, LH_SERIAL, LH_JSON, and LH_PROMPT to replace the summary task with another prompt.
 set -u
 export MSYS_NO_PATHCONV=1
 A=("${ADB:-adb}")
@@ -39,7 +40,7 @@ sleep 4
 "${A[@]}" logcat -d | grep -m1 "Model loaded" | sed 's/.*Model loaded/Model loaded/'
 
 body() {
-  python -c "import json,sys; w='The lighthouse keeper wrote in the log about the storm, the ships and the long night watch. '.split(); n=int(sys.argv[2]); p=' '.join((w*(n//len(w)+1))[:n]); print(json.dumps({'model':sys.argv[1],'messages':[{'role':'user','content':'Note '+sys.argv[3]+'. '+p+'\n\nSummarize this in one sentence, then list three details.'}],'max_tokens':int(sys.argv[4]),'temperature':0}))" "$MODEL" "$WORDS" "$1" "$ANSWER"
+  python -c "import json,os,sys; w='The lighthouse keeper wrote in the log about the storm, the ships and the long night watch. '.split(); n=int(sys.argv[2]); p=' '.join((w*(n//len(w)+1))[:n]); print(json.dumps({'model':sys.argv[1],'messages':[{'role':'user','content':'Note '+sys.argv[3]+'. '+(os.environ.get('LH_PROMPT') or p+'\n\nSummarize this in one sentence, then list three details.')}],'max_tokens':int(sys.argv[4]),'temperature':0}))" "$MODEL" "$WORDS" "$1" "$ANSWER"
 }
 
 curl -s -m 600 "$URL/v1/chat/completions" -H 'Content-Type: application/json' -d "$(body 0)" >/dev/null
