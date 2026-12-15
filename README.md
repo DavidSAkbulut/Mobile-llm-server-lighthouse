@@ -280,6 +280,40 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 
 ---
 
+## Benchmarks
+
+Qwen2.5 0.5B Instruct on a Xiaomi 23122PCD1G (Snapdragon 7s Gen 2, Adreno 710 GPU, Android 16), one
+request with a 546-token prompt and a short answer, measured with [`tools/bench/bench.sh`](tools/bench/bench.sh)
+(December 2026). "Slowest screenshot" is the longest the screen took to produce one frame
+during the request: seconds mean the phone felt frozen.
+
+| Runs on | File | Prompt reading | Answer | Slowest screenshot |
+|---|---|---|---|---|
+| CPU | Q4_K_M | 5.6 s (98 tok/s) | 21 tok/s | 1.3 s |
+| CPU | **Q4_0** | **2.1 s (263 tok/s)** | 22 tok/s | 1.3 s |
+| CPU | Q8_0 | 1.8 s (303 tok/s) | 18 tok/s | 1.3 s |
+| OpenCL GPU, 64-token slices | Q4_K_M | 12.1 s | 11 tok/s | n/a |
+| OpenCL GPU, 64-token slices | Q4_0 | 12.3 s | 10 tok/s | 0.65 s |
+| OpenCL GPU, 64-token slices | Q8_0 | 10.9 s | 11 tok/s | 2.7 s |
+| OpenCL GPU, 128-token slices | Q4_0 | 15.1 s | 10 tok/s | 2.5 s |
+| OpenCL GPU, 256-token slices | Q4_0 | 15.7 s | 9 tok/s | 4.2 s |
+
+What follows from it:
+- On the CPU, Q4_0 reads prompts 2.7x faster than Q4_K_M (llama.cpp repacks Q4_0 for the CPU's
+  dot-product instructions), so the download list offers Q4_0 files.
+- On this phone's GPU every format is 2-7x slower than the CPU, so OpenCL stays experimental and
+  off by default. Small slices with a pause keep the screen responsive; bigger ones are slower and
+  freeze it.
+
+To measure your own phone: install a debug build, put the model on it, then
+
+```bash
+ADB=/path/to/adb tools/bench/bench.sh qwen2.5-0.5b-instruct-q4_0 false 450        # CPU
+ADB=/path/to/adb tools/bench/bench.sh qwen2.5-0.5b-instruct-q4_0 true 450 64 4    # GPU, 64-token slices, 4 ms pause
+```
+
+---
+
 ## References
 
 - [llama.cpp](https://github.com/ggml-org/llama.cpp): inference engine

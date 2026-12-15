@@ -524,7 +524,8 @@ class ModelManager(
                 status = ModelItem.Status.Downloading, progress = t.progressOrNull(),
             )
         }
-        val catalog = ModelCatalog.models.filter { it.id !in installedIds }.map { m ->
+        // A model already here in another quantization (an older Q4_K_M) is not offered again.
+        val catalog = ModelCatalog.models.filter { m -> m.id !in installedIds && m.legacyIds.none { it in installedIds } }.map { m ->
             val t = transfers[m.id]
             ModelItem(
                 id = m.id,
