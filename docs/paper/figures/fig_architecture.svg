@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="251.28pt" height="218.88pt" viewBox="0 0 251.28 218.88" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-15T02:49:02.889169</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.6, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 218.88 
+L 251.28 218.88 
+L 251.28 -0 
+L 0 -0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 7.8984 34.056 
+L 121.6656 34.056 
+Q 124.6464 34.056 124.6464 31.464 
+L 124.6464 5.976 
+Q 124.6464 3.384 121.6656 3.384 
+L 7.8984 3.384 
+Q 4.9176 3.384 4.9176 5.976 
+L 4.9176 31.464 
+Q 4.9176 34.056 7.8984 34.056 
+z
+" clip-path="url(#p44e9cb12ac)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 129.6144 34.056 
+L 243.3816 34.056 
+Q 246.3624 34.056 246.3624 31.464 
+L 246.3624 5.976 
+Q 246.3624 3.384 243.3816 3.384 
+L 129.6144 3.384 
+Q 126.6336 3.384 126.6336 5.976 
+L 126.6336 31.464 
+Q 126.6336 34.056 129.6144 34.056 
+z
+" clip-path="url(#p44e9cb12ac)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 7.8984 77.256 
+L 243.3816 77.256 
+Q 246.3624 77.256 246.3624 74.664 
+L 246.3624 47.016 
+Q 246.3624 44.424 243.3816 44.424 
+L 7.8984 44.424 
+Q 4.9176 44.424 4.9176 47.016 
+L 4.9176 74.664 
+Q 4.9176 77.256 7.8984 77.256 
+z
+" clip-path="url(#p44e9cb12ac)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 7.8984 120.456 
+L 243.3816 120.456 
+Q 246.3624 120.456 246.3624 117.864 
+L 246.3624 90.216 
+Q 246.3624 87.624 243.3816 87.624 
+L 7.8984 87.624 
+Q 4.9176 87.624 4.9176 90.216 
+L 4.9176 117.864 
+Q 4.9176 120.456 7.8984 120.456 
+z
+" clip-path="url(#p44e9cb12ac)" style="fill: #fff6f0; stroke: #f47230; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 7.8984 215.496 
+L 243.3816 215.496 
+Q 246.3624 215.496 246.3624 212.904 
+L 246.3624 133.416 
+Q 246.3624 130.824 243.3816 130.824 
+L 7.8984 130.824 
+Q 4.9176 130.824 4.9176 133.416 
+L 4.9176 212.904 
+Q 4.9176 215.496 7.8984 215.496 
+z
+" clip-path="url(#p44e9cb12ac)" style="fill: #effaf6; stroke: #00b894; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="64.782" y="13.203313" transform="rotate(-0 64.782 13.203313)">In-app chat</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(25.303133 20.425438)">React WebGUI in a WebView,</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(39.060281 27.683297)">chats in app storage</text>
+   </g>
+   <g id="text_3">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="186.498" y="13.203313" transform="rotate(-0 186.498 13.203313)">Network clients</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(160.507141 20.425438)">OpenAI-compatible</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(165.55632 27.683297)">tools and agents</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="125.64" y="54.252062" transform="rotate(-0 125.64 54.252062)">HTTP server (Ktor CIO)</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(68.86707 61.465438)">chat, completion and embedding endpoints;</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(71.769727 68.735484)">keep-alive spaces notice a departed client</text>
+   </g>
+   <g id="text_7">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="125.64" y="97.552688" transform="rotate(-0 125.64 97.552688)">Android app: scheduler and engine</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(55.828477 104.665438)">one generation at a time, model lock, model manager,</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(68.06168 111.935484)">draft candidates chosen by size and memory</text>
+   </g>
+   <g id="text_9">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="125.64" y="140.752687" transform="rotate(-0 125.64 140.752687)">Native engine (C++, JNI)</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(71.94543 147.865437)">prefix cache: last context kept per model,</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(82.95125 155.123297)">shared start of the prompt reused</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(68.777695 162.381156)">speculative loop: draft guesses, main model</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(71.757031 169.651203)">checks one batch and keeps its own picks</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(67.029297 176.909063)">prompt slices: 64 tokens + pause on OpenCL</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(61.287461 184.166922)">one timing line per request; kernel profiling build</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(72.930078 191.436969)">llama.cpp / ggml: CPU (repacked Q4_0)</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(90.254102 198.707016)">OpenCL (Adreno) | Vulkan</text>
+   </g>
+   <g id="patch_7">
+    <path d="M 64.782 32.76 
+Q 64.782 39.24 64.782 44.825573 
+" style="fill: none; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
+    <path d="M 66.182 42.025573 
+L 64.782 44.825573 
+L 63.382 42.025573 
+z
+" style="fill: #666666; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 186.498 32.76 
+Q 186.498 39.24 186.498 44.825573 
+" style="fill: none; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
+    <path d="M 187.898 42.025573 
+L 186.498 44.825573 
+L 185.098 42.025573 
+z
+" style="fill: #666666; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 125.64 75.96 
+Q 125.64 82.44 125.64 88.025573 
+" style="fill: none; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
+    <path d="M 127.04 85.225573 
+L 125.64 88.025573 
+L 124.24 85.225573 
+z
+" style="fill: #666666; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 125.64 119.16 
+Q 125.64 125.64 125.64 131.225573 
+" style="fill: none; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
+    <path d="M 127.04 128.425573 
+L 125.64 131.225573 
+L 124.24 128.425573 
+z
+" style="fill: #666666; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p44e9cb12ac">
+   <rect x="1.44" y="1.44" width="248.4" height="216"/>
+  </clipPath>
+ </defs>
+</svg>

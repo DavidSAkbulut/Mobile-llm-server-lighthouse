@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phones as AI Hardware: Measuring and Tuning the ARM64 Node of a Low-Cost Inference Mesh</title>
+<style>
+  @page { size: letter; margin: 0.75in 0.625in 0.9in 0.625in; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.17; color: #000; margin: 0; text-align: justify; hyphens: auto; }
+  .title { text-align: center; font-size: 22pt; font-weight: normal; line-height: 1.12; margin: 0 0.25in 10pt; }
+  .author { text-align: center; font-size: 11pt; margin-bottom: 1pt; }
+  .affil { text-align: center; font-size: 9pt; font-style: italic; margin-bottom: 14pt; }
+  .cols { column-count: 2; column-gap: 0.25in; column-fill: auto; }
+  .abstract, .keywords { font-size: 9pt; font-weight: bold; line-height: 1.15; }
+  .abstract p { text-indent: 0; margin: 0 0 6pt; }
+  .keywords { margin-bottom: 4pt; }
+  p { margin: 0; text-indent: 1em; }
+  h2 + p, h3 + p, figure + p, .tbl + p, .eq + p, ol + p, .noind { text-indent: 0; }
+  h2 { font-size: 10pt; font-weight: normal; font-variant: small-caps; text-align: center; margin: 10pt 0 4pt; letter-spacing: 0.03em; break-after: avoid; }
+  h3 { font-size: 10pt; font-weight: normal; font-style: italic; margin: 7pt 0 2pt; break-after: avoid; }
+  .runin { font-style: italic; }
+  ol.contrib { margin: 2pt 0 3pt; padding-left: 1.5em; }
+  ol.contrib li { margin-bottom: 1.5pt; }
+  figure { margin: 7pt 0 8pt; break-inside: avoid; text-align: center; }
+  figure img { width: 100%; }
+  figcaption { font-size: 8pt; text-align: justify; line-height: 1.15; margin-top: 3pt; }
+  .tbl { break-inside: avoid; margin: 8pt 0 8pt; }
+  .tcap { font-size: 8pt; text-align: center; line-height: 1.25; margin-bottom: 3pt; }
+  .tcap .tn { display: block; letter-spacing: 0.06em; }
+  .tcap .tt { display: block; font-variant: small-caps; }
+  .tnote { font-size: 7.5pt; text-align: center; margin-top: 2pt; }
+  table { border-collapse: collapse; margin: 0 auto; font-size: 8pt; }
+  th, td { padding: 1.2pt 4pt; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { border-top: 1pt solid #000; border-bottom: 0.5pt solid #000; font-weight: normal; }
+  tbody tr:last-child td { border-bottom: 1pt solid #000; }
+  tr.mid td { border-top: 0.5pt solid #000; }
+  .eq { display: block; text-align: center; position: relative; margin: 6pt 0 6pt; font-style: italic; break-inside: avoid; line-height: 1.4; }
+  .eq .n { top: 50%; transform: translateY(-50%); }
+  .left2 td:nth-child(2), .left2 th:nth-child(2) { text-align: left; }
+  .eq .n { position: absolute; right: 0; font-style: normal; }
+  .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 2pt; }
+  .frac > span:first-child { border-bottom: 0.6pt solid #000; padding: 0 2pt 1pt; }
+  .frac > span:last-child { padding: 1pt 2pt 0; }
+  .rm { font-style: normal; }
+  sub, sup { line-height: 0; font-size: 70%; }
+  ul.rules { margin: 2pt 0 3pt; padding-left: 1.3em; }
+  ul.rules li { margin-bottom: 1.5pt; }
+</style>
+</head>
+<body>
+
+<h1 class="title">Phones as AI Hardware: Measuring and Tuning the ARM64 Node of a Low-Cost Inference Mesh</h1>
+<div class="author">David Süleyman Akbulut</div>
+<div class="affil">LLM-Mobile-Lighthouse project</div>
+
+<div class="cols">
+
+<div class="abstract"><p><i>Abstract</i>&mdash;Serving language models usually means buying accelerator servers. Yet hundreds of millions of ARM64 phones already combine a multi-core CPU, a GPU, 8&ndash;16&nbsp;GB of fast memory, Wi-Fi and a battery. Our goal is AI hardware built from such phones joined in a mesh: many inexpensive nodes that together serve models, and models larger than any one of them. This paper builds and measures the node. Lighthouse is an Android application that turns a phone into an OpenAI-compatible inference server; we tuned it on a mid-range phone (Snapdragon 7s Gen&nbsp;2, Adreno&nbsp;710, 12&nbsp;GB) with a phone-in-the-loop method and checked every change for identical answers. On this node the CPU with Q4_0 weights is the efficient path: prompts read 2.7&times; faster than with Q4_K_M, while the GPU is 2&ndash;6&times; slower because two operations miss its tuned kernels, at 163&times; the per-weight cost. Answer speed is bounded by an effective memory bandwidth of about 13&nbsp;GB/s. A prefix cache starts follow-up turns 20&times; sooner, and a draft model speeds a 3B model by 13% but slows a 1.5B model by 9%, as a speed-up model built from measured terms predicts to within 0.03. From these measurements and a measured 2&nbsp;ms network round trip we derive the mesh: per-node capacity, batching gains of 2.1&ndash;3.2&times;, cache-affinity routing, and when to split a model by layers rather than within layers.</p></div>
+
+<div class="keywords"><i>Index Terms</i>&mdash;edge AI, ARM64, smartphone cluster, distributed inference, large language models, quantization, speculative decoding, performance modelling.</div>
+
+<h2>I. Introduction</h2>
+<p>Inference for language models is typically served from data-centre accelerators that are expensive to buy, power and cool. At the same time, phones have become capable general-purpose computers: a mid-range ARM64 phone today has eight CPU cores with integer dot-product instructions, a GPU, 8&ndash;16&nbsp;GB of LPDDR memory with more than 10&nbsp;GB/s of usable bandwidth, Wi-Fi and its own battery. Such phones are produced in vast numbers, and many are retired while still working.</p>
+<p><b>Our goal is AI hardware built from meshes of ARM64 phones.</b> Instead of one expensive server, many inexpensive phones on one network would serve requests together: each phone a node that answers on its own, groups of phones that hold a model too large for any one of them, and a router that sends work where it runs best. For such a mesh to be worth building, the node must be efficient, its limits must be known in numbers, and the rules for combining nodes must follow from those numbers rather than from analogy with data-centre GPUs.</p>
+<p>This paper addresses the first step: the node. Lighthouse turns a phone into a local inference server with the OpenAI chat, completion and embedding endpoints, so any client written for cloud APIs, and any future mesh router, can use it unchanged. We tuned it on one mid-range phone and measured where its time goes. Our contributions are:</p>
+<ol class="contrib">
+<li><b>A node design</b> whose interface, scheduling and back-pressure already suit a mesh (Section&nbsp;II).</li>
+<li><b>A phone-in-the-loop measurement method</b> that makes every measurement one command and checks every optimization for identical answers (Section&nbsp;III).</li>
+<li><b>Single-node measurements and optimizations</b>: weight format and backend, GPU slicing, GPU kernel profile, prefix cache, disconnect handling and speculative decoding (Section&nbsp;IV).</li>
+<li><b>An analytical model</b> of the node built from measured terms (Section&nbsp;V).</li>
+<li><b>A mesh design derived from the model</b>: node capacity, batching, routing, layer versus tensor splitting and projected capacity for larger models, stated as projections to be validated (Section&nbsp;VI).</li>
+</ol>
+
+<h2>II. Node Design</h2>
+<p>Fig.&nbsp;1 shows the layers of one node. The Android application runs the server in a foreground service and manages model files: a catalog of tested models, a search over a public model hub restricted to GGUF files, and imports from local storage. Model files larger than 60% of the phone's memory are refused, because the operating system terminates a process that maps too much memory instead of paging it; this rule defines the capacity of a node in Section&nbsp;VI.</p>
+
+<figure><img src="figures/fig_architecture.svg" alt="Node layers">
+<figcaption>Fig.&nbsp;1. Layers of one node. The scheduler admits one generation at a time and the engine holds a read lock on the model while native code uses it.</figcaption></figure>
+
+<h3>A. A Server Interface That a Mesh Can Use</h3>
+<p>The node implements the OpenAI chat, completion and embedding endpoints with streaming and non-streaming replies. This is also the interface between nodes: a router can forward a request to any phone without a new protocol. A scheduler admits one generation at a time and queues a bounded number of further requests; any beyond that receive HTTP&nbsp;503. For a single client this means "retry later"; in a mesh it is the back-pressure signal that tells a router to try another node. Loading or unloading a model takes a write lock that waits for running generations.</p>
+
+<h3>B. Native Engine</h3>
+<p>The engine wraps llama.cpp and its tensor library ggml. Per request it sizes the context, reads the prompt in slices, samples with a fixed chain and streams UTF-8 text that always ends on a complete code point. GPU prompt slicing, a prefix cache and a speculative decoding loop live here. Every request ends with one log line recording the backend, slice size, prompt length and cached part, prompt and generation times, and the number of draft guesses kept.</p>
+
+<h3>C. In-App Chat</h3>
+<p>Each node also carries its own chat interface, a web application in a WebView loaded from the node's server. Because browser storage is scoped to an origin that includes the port, chats are kept in app storage through a JavaScript bridge that answers only pages from the expected origin.</p>
+
+<h2>III. Measurement Method</h2>
+<p><span class="runin">Device:</span> All measurements come from one phone with a Snapdragon 7s Gen&nbsp;2 (four 2.40&nbsp;GHz and four 1.96&nbsp;GHz cores), an Adreno&nbsp;710 GPU and 12&nbsp;GB of memory (11.0&nbsp;GiB visible to the system), running Android&nbsp;16. The CPU path used four threads. Unless stated otherwise the model is Qwen2.5 0.5B Instruct.</p>
+<p><span class="runin">Phone in the loop:</span> A debuggable build with its own package name is installed beside the release build. A script writes its preferences (model, GPU, draft model) into its data folder, restarts it, waits for the server, sends a warm-up and the measured request with a fixed prompt, temperature zero and fixed answer length, and reads the engine's timing line from the system log. The script is in the repository, so any phone, and later every node of a mesh, can be measured the same way.</p>
+<p><span class="runin">Screen responsiveness:</span> A probe takes screenshots in a loop during a request and records the longest interval between two of them. One screenshot takes 0.65&ndash;1.0&nbsp;s, so values well above that are visible freezes.</p>
+<p><span class="runin">Kernel profiling:</span> A build option turns on ggml's OpenCL profiling, which records every GPU kernel; the profile is written when the model is unloaded.</p>
+<p><span class="runin">Switches read at request time:</span> GPU slice size and pause, the number of draft guesses and the draft's confidence threshold are read from system properties at each request, so a sweep needs no rebuild.</p>
+<p><span class="runin">Network:</span> The round-trip time between a computer and the phone over the phone's Wi-Fi hotspot was 1&ndash;4&nbsp;ms, 2&nbsp;ms on average, over 40 pings with no loss.</p>
+<p><span class="runin">Correctness:</span> At temperature zero the prefix cache and the speculative loop must produce exactly the text of the plain path. Functional behaviour is covered by tests written before the code: 37 server tests, three of which drop a raw socket mid-request, and 12 application tests.</p>
+
+<h2>IV. Single-Node Experiments</h2>
+<h3>A. Weight Format and Backend</h3>
+<p>Table&nbsp;I and Fig.&nbsp;2 compare three weight formats on the CPU and on the GPU through OpenCL for a 546-token prompt. <b>On the CPU, Q4_0 reads prompts 2.7&times; faster than Q4_K_M</b> at the same answer speed: the CPU backend repacks Q4_0 weights at load time into a layout the integer dot-product instructions consume directly. Q8_0 read slightly faster still but answered 19% slower and is 58% larger. <b>The GPU is slower than the CPU for every format</b>: 2&ndash;6&times; at reading prompts and about 2&times; at answering. For a node this settles the default: CPU and Q4_0, the smallest file at the highest speed.</p>
+
+<div class="tbl"><div class="tcap"><span class="tn">TABLE I</span><span class="tt">Speed by Weight Format and Backend (546-Token Prompt)</span></div>
+<table><thead><tr><th>Backend</th><th>Format</th><th>Prompt (s)</th><th>Prompt tok/s</th><th>Answer tok/s</th><th>MB</th></tr></thead>
+<tbody>
+<tr><td>CPU</td><td>Q4_K_M</td><td>5.59</td><td>98</td><td>20.8</td><td>491</td></tr>
+<tr><td>CPU</td><td>Q4_0</td><td><b>2.07</b></td><td><b>263</b></td><td><b>22.3</b></td><td>429</td></tr>
+<tr><td>CPU</td><td>Q8_0</td><td>1.81</td><td>303</td><td>18.0</td><td>676</td></tr>
+<tr class="mid"><td>GPU</td><td>Q4_K_M</td><td>12.07</td><td>45</td><td>11.1</td><td>491</td></tr>
+<tr><td>GPU</td><td>Q4_0</td><td>12.26</td><td>45</td><td>10.2</td><td>429</td></tr>
+<tr><td>GPU</td><td>Q8_0</td><td>10.91</td><td>50</td><td>10.8</td><td>676</td></tr>
+</tbody></table></div>
+
+<figure><img src="figures/fig_formats.svg" alt="Prompt time by format">
+<figcaption>Fig.&nbsp;2. Prompt reading time for a 546-token prompt. The GPU is slower than the CPU for every format; on the CPU, Q4_0 is 2.7&times; faster than Q4_K_M.</figcaption></figure>
+
+<h3>B. Prompt Slicing and Screen Responsiveness</h3>
+<p>The first GPU build read prompts in 512-token slices and froze the phone for several seconds. <b>Small slices with a pause remove the freeze and are also faster</b> (Fig.&nbsp;3): with 64-token slices and a 4&nbsp;ms pause the longest frame fell to 0.65&nbsp;s and the prompt took 12.3&nbsp;s, against 15.1&nbsp;s and 15.7&nbsp;s for 128- and 256-token slices, which froze the screen for up to 4.2&nbsp;s.</p>
+
+<figure><img src="figures/fig_slices.svg" alt="GPU slice size">
+<figcaption>Fig.&nbsp;3. GPU prompt slices (Q4_0, 546 tokens). Small slices with a short pause are faster and keep the longest screen frame under one second.</figcaption></figure>
+
+<h3>C. Where the GPU Time Goes</h3>
+<p>The working assumptions were that the GPU lost time copying data or that the graph was cut into many CPU and GPU parts. <b>Neither is true.</b> The 945-node graph had two splits, with only the token-embedding lookup on the CPU, and the GPU was busy for 10.54&nbsp;s of the 10.78&nbsp;s prompt time, 98%. <b>Three quarters of the GPU time goes to two operations that miss the tuned kernels</b> (Fig.&nbsp;4). The vendor-tuned Adreno kernel computed the query, output and feed-forward projections in 1.65&nbsp;s. The key and value projections took 4.19&nbsp;s in a generic kernel, because under this compiler ggml uses the tuned path only for matrices with at least 512 output rows and this model's have 128. Attention took 3.76&nbsp;s in a generic half-precision kernel, because flash attention is disabled on this GPU after its compiler crashed on that kernel.</p>
+
+<figure><img src="figures/fig_kernels.svg" alt="GPU kernel time">
+<figcaption>Fig.&nbsp;4. GPU kernel time while reading a 462-token prompt (Qwen2.5 0.5B, Q4_0). The tuned kernel (aqua) does almost all the arithmetic in 16% of the time.</figcaption></figure>
+
+<div class="tbl"><div class="tcap"><span class="tn">TABLE II</span><span class="tt">Key/Value Projection Rows (512 Needed for the Tuned Kernel)</span></div>
+<table><thead><tr><th>Model</th><th>K/V rows</th><th>Tuned</th></tr></thead>
+<tbody>
+<tr><td>Qwen2.5 0.5B</td><td>128</td><td>no</td></tr>
+<tr><td>Qwen2.5 1.5B / 3B, Gemma 3 1B</td><td>256</td><td>no</td></tr>
+<tr><td>Llama 3.2 1B</td><td>512</td><td>yes</td></tr>
+<tr><td>Qwen3 1.7B, Llama 3.2 3B</td><td>1024</td><td>yes</td></tr>
+</tbody></table></div>
+
+<h3>D. Prefix Cache</h3>
+<p>A chat client resends the whole conversation with every message, and agents resend the same long system prompt. The engine now keeps the last request's context together with the exact token sequence its cache holds; a new request keeps the longest shared start and reads only the remainder. At least one token is always read again, because its output selects the first answer token. A context in use is never shared, and a failed or cancelled request clears the cache. <b>Follow-up chat turns start about 20&times; sooner</b> (Fig.&nbsp;5): in a four-turn chat with a 711-token system prompt the first turn read its prompt in 2.68&nbsp;s and the following turns in 0.13&ndash;0.15&nbsp;s. Fresh and cached runs produced identical text. For a mesh this makes a node stateful: the next turn of a chat is cheap only on the node that served the previous one (Section&nbsp;VI-B).</p>
+
+<figure><img src="figures/fig_prefix.svg" alt="Prefix cache">
+<figcaption>Fig.&nbsp;5. Prompt reading time over a four-turn chat with the prefix cache (Qwen2.5 0.5B, CPU). After the first turn only the new message is read.</figcaption></figure>
+
+<h3>E. Freeing a Node When a Client Leaves</h3>
+<p>When a client closed the connection during a non-streaming request, the model kept generating and held the node's only generation slot, because the HTTP engine notices a closed socket only when it writes. Non-streaming replies now wait up to 2&nbsp;s and then send one space per second until the JSON body follows; leading spaces are valid JSON. <b>A departed client is now noticed within about five seconds</b>, and the slot is free for the next request, which matters more when a router multiplexes many clients over few nodes.</p>
+
+<h3>F. Speculative Decoding</h3>
+<p>A small draft model of the same family guesses several tokens and the main model checks them in one batched pass. The main model samples its own token at each position, keeps a guess only if the two agree and stops at the first disagreement, so the answer is the one it would have produced alone; at temperature zero this held for every request. The draft guesses greedily and stops when its top choice has probability below <i>p</i>&nbsp;=&nbsp;0.6. A draft is chosen automatically among installed models, and its vocabulary is checked against the main model's by loading only the vocabulary from the file.</p>
+<p><b>A high acceptance rate is not enough.</b> With Qwen2.5 0.5B drafting for Qwen2.5 1.5B, 78% of the guesses were kept, yet the best setting gained only 10% on the measured answer (Fig.&nbsp;6, Table&nbsp;III), and over three prompts the draft made the model 9% slower (Table&nbsp;IV). <b>With a 3B main model the same draft pays off</b>: four guesses per round raised the speed from 6.4 to 7.6 tokens/s and by 13% over three prompts. Section&nbsp;V-E explains why.</p>
+
+<figure><img src="figures/fig_speculative.svg" alt="Speculative decoding">
+<figcaption>Fig.&nbsp;6. Time for a 160-token answer, split into the main model's checking passes and the draft's guessing (draft Qwen2.5 0.5B, <i>p</i>&nbsp;=&nbsp;0.6, <i>g</i> = guesses per round).</figcaption></figure>
+
+<div class="tbl"><div class="tcap"><span class="tn">TABLE III</span><span class="tt">Speculative Decoding on a 160-Token Answer</span></div>
+<table><thead><tr><th>Main</th><th><i>g</i></th><th>tok/s</th><th>Rounds</th><th>Kept/guessed</th><th>Guess (s)</th><th>Check (s)</th></tr></thead>
+<tbody>
+<tr><td>1.5B</td><td>&ndash;</td><td>11.4</td><td>159</td><td>&ndash;</td><td>&ndash;</td><td>13.28</td></tr>
+<tr><td>1.5B</td><td>4</td><td>12.5</td><td>40</td><td>120/136</td><td>6.26</td><td>5.82</td></tr>
+<tr><td>1.5B</td><td>8</td><td>12.2</td><td>27</td><td>133/171</td><td>7.13</td><td>5.16</td></tr>
+<tr class="mid"><td>3B</td><td>&ndash;</td><td>6.4</td><td>159</td><td>&ndash;</td><td>&ndash;</td><td>23.94</td></tr>
+<tr><td>3B</td><td>4</td><td><b>7.6</b></td><td>45</td><td>115/134</td><td>7.11</td><td>12.67</td></tr>
+<tr><td>3B</td><td>8</td><td>7.2</td><td>34</td><td>126/170</td><td>8.47</td><td>12.57</td></tr>
+</tbody></table></div>
+
+<div class="tbl left2"><div class="tcap"><span class="tn">TABLE IV</span><span class="tt">Answer Time over Three Prompts (Identical Answers)</span></div>
+<table><thead><tr><th>Main, <i>g</i></th><th>Prompt</th><th>Tokens</th><th>Plain (s)</th><th>Draft (s)</th></tr></thead>
+<tbody>
+<tr><td>1.5B, 8</td><td>Prime-number function</td><td>160</td><td>13.7</td><td>13.6</td></tr>
+<tr><td></td><td>Planets in order</td><td>17</td><td>1.9</td><td>1.5</td></tr>
+<tr><td></td><td>Why the sky is blue</td><td>81</td><td>7.1</td><td>9.8</td></tr>
+<tr><td></td><td><i>Total</i></td><td>258</td><td>22.7</td><td>24.9 (&minus;9%)</td></tr>
+<tr class="mid"><td>3B, 4</td><td>Prime-number function</td><td>160</td><td>25.8</td><td>21.0</td></tr>
+<tr><td></td><td>Planets in order</td><td>48</td><td>8.1</td><td>6.8</td></tr>
+<tr><td></td><td>Why the sky is blue</td><td>48</td><td>7.8</td><td>9.1</td></tr>
+<tr><td></td><td><i>Total</i></td><td>256</td><td>41.7</td><td><b>36.9 (+13%)</b></td></tr>
+</tbody></table></div>
+
+<h2>V. Analytical Model of the Node</h2>
+<p>This section explains the measurements from a few quantities, each computed from Section&nbsp;IV. The same quantities are the inputs of the mesh design in Section&nbsp;VI.</p>
+
+<h3>A. Answer Speed Is Bounded by Memory Bandwidth</h3>
+<p>Generating one token reads every weight once with two operations per weight, too little arithmetic to keep the CPU busy. With weight file size <i>W</i> and effective memory bandwidth <i>B</i>,</p>
+<div class="eq">t<sub>tok</sub> &asymp; <span class="frac"><span>W</span><span>B</span></span>,&ensp; so&ensp; B &asymp; W&thinsp;&middot;&thinsp;r<sub>ans</sub><span class="n">(1)</span></div>
+<p class="noind">with <i>r</i><sub>ans</sub> the measured answer speed. Table&nbsp;V applies (1). <i>B</i> rises from 9.6 to 13.3&nbsp;GB/s as the model grows and levels off, the signature of a bandwidth limit; for the smallest model fixed per-token work weighs more. <b>A node's answer speed is therefore about 13&nbsp;GB/s divided by the model size</b>, which is the number the mesh is built on.</p>
+
+<div class="tbl"><div class="tcap"><span class="tn">TABLE V</span><span class="tt">Effective Bandwidth from Eq.&nbsp;(1), CPU</span></div>
+<table><thead><tr><th>Model</th><th><i>W</i> (MB)</th><th><i>r</i><sub>ans</sub> (tok/s)</th><th><i>t</i><sub>tok</sub> (ms)</th><th><i>B</i> (GB/s)</th></tr></thead>
+<tbody>
+<tr><td>0.5B Q4_0</td><td>429</td><td>22.3</td><td>44.8</td><td>9.6</td></tr>
+<tr><td>0.5B Q4_K_M</td><td>491</td><td>20.8</td><td>48.1</td><td>10.2</td></tr>
+<tr><td>0.5B Q8_0</td><td>676</td><td>18.0</td><td>55.6</td><td>12.2</td></tr>
+<tr><td>1.5B Q4_0</td><td>1066</td><td>12.0</td><td>83.5</td><td>12.8</td></tr>
+<tr><td>3B Q4_0</td><td>1998</td><td>6.6</td><td>150.5</td><td>13.3</td></tr>
+</tbody></table></div>
+
+<p>Reading a prompt is the opposite case: all prompt tokens share each weight read, so the work is compute-bound. With about 2<i>P</i> operations per token for <i>P</i>&nbsp;=&nbsp;0.63&times;10<sup>9</sup> parameters,</p>
+<div class="eq">O = 2P&thinsp;r<sub>prompt</sub> = <span class="rm">332, 123, 381 GOP/s</span><span class="n">(2)</span></div>
+<p class="noind">for Q4_0, Q4_K_M and Q8_0. The 2.7&times; gap between Q4_0 and Q4_K_M is a gap in arithmetic throughput, the effect of the repacked layout, not of memory.</p>
+
+<h3>B. Memory Cost of the Cache</h3>
+<p>The attention cache stores a key and a value vector per layer and key-value head for every token. With <i>L</i> layers, <i>h</i><sub>kv</sub> heads of dimension <i>d</i> and two bytes per element,</p>
+<div class="eq">M<sub>tok</sub> = 2 &middot; L &middot; h<sub>kv</sub> &middot; d &middot; 2&nbsp;<span class="rm">bytes</span><span class="n">(3)</span></div>
+<p class="noind">For Qwen2.5 0.5B (<i>L</i>&nbsp;=&nbsp;24, <i>h</i><sub>kv</sub>&nbsp;=&nbsp;2, <i>d</i>&nbsp;=&nbsp;64) this is 12&nbsp;KiB per token, 48&nbsp;MiB for 4096 tokens; for 3B (36, 2, 128) 36&nbsp;KiB and 144&nbsp;MiB. The cache, not the weights, limits how many conversations a node can keep warm: a node with a 3B model and 7.1&nbsp;GB of capacity (Section&nbsp;VI-A) can hold about 34 cached 4096-token conversations beside its weights.</p>
+
+<h3>C. Per-Weight Cost of the Generic GPU Kernel</h3>
+<p>In one layer of Qwen2.5 0.5B (hidden size <i>H</i>&nbsp;=&nbsp;896, key-value width <i>K</i>&nbsp;=&nbsp;128, feed-forward width <i>F</i>&nbsp;=&nbsp;4864) the key and value projections hold 2<i>HK</i>&nbsp;=&nbsp;0.23&nbsp;M weights and the other projections 2<i>H</i><sup>2</sup>&nbsp;+&nbsp;3<i>HF</i>&nbsp;=&nbsp;14.7&nbsp;M. Per weight the generic kernel was</p>
+<div class="eq"><span class="frac"><span>4.19 / 0.23</span><span>1.65 / 14.7</span></span> &asymp; <span class="rm">163</span>&times;<span class="n">(4)</span></div>
+<p class="noind">slower than the tuned one. Removing that gap would bring the GPU prompt time from 10.8&nbsp;s to about 6.6&nbsp;s, and a tuned attention kernel to about 2.7&nbsp;s, close to the CPU. The GPU is thus a reserve for the node, worth using only for models whose matrices reach the tuned path (Table&nbsp;II) and as a second engine beside the CPU.</p>
+
+<h3>D. Time Model of the Prefix Cache</h3>
+<p>If a prompt of <i>n</i> tokens has <i>c</i> tokens in the cache, its reading time is</p>
+<div class="eq">T(n, c) = T<sub>0</sub> + <span class="frac"><span>n &minus; c</span><span>r<sub>prompt</sub></span></span><span class="n">(5)</span></div>
+<p class="noind">The first turn (711 tokens, 2.68&nbsp;s) gives <i>r</i><sub>prompt</sub>&nbsp;=&nbsp;265 tokens/s, matching Table&nbsp;I; the three cached turns (17, 15 and 14 new tokens; 135, 154 and 132&nbsp;ms) give <i>T</i><sub>0</sub>&nbsp;&asymp;&nbsp;82&nbsp;ms. The speed-up of a follow-up turn,</p>
+<div class="eq">S<sub>cache</sub> = <span class="frac"><span>T<sub>0</sub> + n / r</span><span>T<sub>0</sub> + (n &minus; c) / r</span></span><span class="n">(6)</span></div>
+<p class="noind">grows with the conversation: about 33 for a 711-token history and about 100 for 2000 tokens, where a plain request waits 7.6&nbsp;s. Sending a turn to a node without the cache forfeits this factor.</p>
+
+<h3>E. Speed-Up of Speculative Decoding</h3>
+<p>Let <i>t</i><sub>m</sub> be the time of one main-model token, <i>t</i><sub>d</sub> of one draft guess, <i>t</i><sub>c</sub> of one checking pass, <i>g</i> the mean guesses per round and <i>a</i> the mean kept. A round yields <i>a</i>&nbsp;+&nbsp;1 tokens, so</p>
+<div class="eq">S = <span class="frac"><span>(a + 1)&thinsp;t<sub>m</sub></span><span>g&thinsp;t<sub>d</sub> + t<sub>c</sub></span></span> = <span class="frac"><span>a + 1</span><span>g / &rho; + &kappa;</span></span><span class="n">(7)</span></div>
+<p class="noind">with <i>&rho;</i>&nbsp;=&nbsp;<i>t</i><sub>m</sub>/<i>t</i><sub>d</sub> and <i>&kappa;</i>&nbsp;=&nbsp;<i>t</i><sub>c</sub>/<i>t</i><sub>m</sub>. <b>Eq.&nbsp;(7) matches every measured setting to within 0.03</b> (Table&nbsp;VI). The draft helps only if <i>a</i>&nbsp;+&nbsp;1&nbsp;&gt;&nbsp;<i>g</i>/<i>&rho;</i>&nbsp;+&nbsp;<i>&kappa;</i>, and even a perfect draft cannot exceed</p>
+<div class="eq">S<sub>max</sub> = <span class="frac"><span>g + 1</span><span>g / &rho; + &kappa;</span></span><span class="n">(8)</span></div>
+
+<div class="tbl"><div class="tcap"><span class="tn">TABLE VI</span><span class="tt">Terms of Eq.&nbsp;(7) and Predicted Speed-Up</span></div>
+<table><thead><tr><th>Main, <i>g</i></th><th><i>t</i><sub>m</sub></th><th><i>t</i><sub>d</sub></th><th><i>t</i><sub>c</sub></th><th><i>&rho;</i></th><th><i>&kappa;</i></th><th><i>a</i>+1</th><th>S pred.</th><th>S meas.</th></tr></thead>
+<tbody>
+<tr><td>1.5B, 4</td><td>83.5</td><td>46.0</td><td>146</td><td>1.8</td><td>1.7</td><td>4.0</td><td>1.11</td><td>1.10</td></tr>
+<tr><td>1.5B, 8</td><td>83.5</td><td>41.7</td><td>191</td><td>2.0</td><td>2.3</td><td>5.9</td><td>1.09</td><td>1.07</td></tr>
+<tr class="mid"><td>3B, 4</td><td>150.5</td><td>53.1</td><td>282</td><td>2.8</td><td>1.9</td><td>3.6</td><td>1.22</td><td>1.19</td></tr>
+<tr><td>3B, 8</td><td>150.5</td><td>49.8</td><td>370</td><td>3.0</td><td>2.5</td><td>4.7</td><td>1.15</td><td>1.13</td></tr>
+</tbody></table>
+<div class="tnote">Times in ms; <i>g</i> is the setting, the model uses the measured mean.</div></div>
+
+<p>With <i>g</i>&nbsp;=&nbsp;4 and <i>&kappa;</i>&nbsp;=&nbsp;1.9, (8) gives 1.31 at <i>&rho;</i>&nbsp;=&nbsp;2, 1.57 at 3, 1.88 at 5 and 2.12 at 8: <b>the draft's speed advantage, not its acceptance rate, sets the limit</b>. By (1), <i>&rho;</i> follows the ratio of file sizes (measured <i>&rho;</i>&nbsp;=&nbsp;2.0 for a size ratio of 2.5, 3.0 for 4.7). Lighthouse therefore offers a model as a draft only if its file is at most a quarter of the main model's and both fit in memory, and uses four guesses per round.</p>
+
+<h3>F. Batching Is Nearly Free on a Bandwidth-Bound Node</h3>
+<p>The checking passes of Table&nbsp;VI are also a direct measurement of batched decoding: a pass over <i>b</i> tokens costs <i>&kappa;</i>(<i>b</i>)&thinsp;<i>t</i><sub>m</sub>. If <i>b</i> independent conversations are decoded together, the node's throughput rises by</p>
+<div class="eq">G(b) = <span class="frac"><span>b</span><span>&kappa;(b)</span></span><span class="n">(9)</span></div>
+<p class="noind">The measured passes give <i>G</i>&nbsp;=&nbsp;2.5 at <i>b</i>&nbsp;=&nbsp;4.4 and 3.2 at <i>b</i>&nbsp;=&nbsp;7.3 for the 1.5B model, and 2.1 at <i>b</i>&nbsp;=&nbsp;4.0 and 2.4 at <i>b</i>&nbsp;=&nbsp;6.0 for the 3B model. Because the weights are read once for the whole batch, <b>one node can serve several conversations at 2&ndash;3&times; the total throughput</b>. The current scheduler runs one generation at a time; batched decoding is the largest single-node gain left.</p>
+
+<h2>VI. From Node to Mesh</h2>
+<p>This section turns the measured node into a mesh design (Fig.&nbsp;7). Its numbers are projections from the model of Section&nbsp;V and the measured 2&nbsp;ms round trip; they have not yet been measured on a mesh.</p>
+
+<figure><img src="figures/fig_mesh.svg" alt="Proposed mesh">
+<figcaption>Fig.&nbsp;7. Proposed mesh. A router forwards OpenAI requests; a replica pool scales throughput for models that fit one phone, a pipeline group holds a model that does not.</figcaption></figure>
+
+<h3>A. Node Capacity</h3>
+<p>With the 60% rule of Section&nbsp;II, a 12&nbsp;GB node holds models up to <i>C</i>&nbsp;=&nbsp;0.6&nbsp;&times;&nbsp;11.8&nbsp;GB&nbsp;&asymp;&nbsp;7.1&nbsp;GB. Q4_0 files of the larger models take about 0.6&nbsp;bytes per parameter (the 3B file: 0.65), so one node holds models up to about 11B parameters. Its answer speed for a single conversation is <i>B</i>/<i>W</i> by (1), and up to <i>G</i>(<i>b</i>) times that in total with batching (9).</p>
+
+<h3>B. Replica Pools and Cache-Affinity Routing</h3>
+<p>For a model that fits one node, <i>N</i> phones each holding the whole model serve <i>N</i> independent streams:</p>
+<div class="eq">R<sub>pool</sub> = N &middot; G(b) &middot; <span class="frac"><span>B</span><span>W</span></span><span class="n">(10)</span></div>
+<p class="noind">For the 3B model, four phones would give 4&nbsp;&times;&nbsp;2.1&nbsp;&times;&nbsp;6.6&nbsp;&asymp;&nbsp;55 tokens/s in total. The router must keep a conversation on the node that holds its prefix, or lose the factor of (6); it should send new conversations to the least-loaded node and treat HTTP&nbsp;503 as "full". The node's existing interface supports all of this; the router itself is not yet built.</p>
+
+<h3>C. Splitting a Model Larger Than One Phone</h3>
+<p>A model with <i>W</i>&nbsp;&gt;&nbsp;<i>C</i> needs <i>k</i>&nbsp;=&nbsp;&lceil;<i>W</i>/<i>C</i>&rceil; phones. There are two ways to split it. <b>By layers (pipeline)</b>, each phone holds a contiguous block of layers and passes the hidden state of each token to the next, <i>H</i>&thinsp;&middot;&thinsp;4 bytes (20&nbsp;KB for <i>H</i>&nbsp;=&nbsp;5120). Each phone reads only its <i>W</i>/<i>k</i>, but they work in turn, so one conversation sees</p>
+<div class="eq">t<sub>pipe</sub> = <span class="frac"><span>W</span><span>B</span></span> + (k &minus; 1)&thinsp;h<span class="n">(11)</span></div>
+<p class="noind">with one-way hop time <i>h</i>&nbsp;&asymp;&nbsp;1&nbsp;ms, while <i>k</i> conversations in flight keep all phones busy, for a total of <i>k</i>&thinsp;<i>B</i>/<i>W</i>. <b>Within layers (tensor split)</b>, all phones work on every token, but each of the <i>L</i> layers needs two exchanges of partial results:</p>
+<div class="eq">t<sub>tensor</sub> = <span class="frac"><span>W</span><span>k&thinsp;B</span></span> + 2L&thinsp;(h<sub>rtt</sub> + <span class="frac"><span>4H</span><span>&beta;</span></span>)<span class="n">(12)</span></div>
+<p class="noind">With the measured <i>h</i><sub>rtt</sub>&nbsp;=&nbsp;2&nbsp;ms and an assumed link rate <i>&beta;</i>&nbsp;=&nbsp;100&nbsp;Mbit/s, a 14B model (<i>L</i>&nbsp;=&nbsp;48) on two phones gives <i>t</i><sub>pipe</sub>&nbsp;&asymp;&nbsp;664&nbsp;ms and <i>t</i><sub>tensor</sub>&nbsp;&asymp;&nbsp;681&nbsp;ms. The network cost of (12), 2<i>L</i> synchronizations per token, eats the whole gain, and Wi-Fi jitter (up to 4&nbsp;ms in our pings) would make every synchronization wait for the slowest phone. <b>On Wi-Fi meshes, models should be split by layers</b>; the per-token traffic of (11) is negligible, and even a 546-token prompt sends only 11&nbsp;MB per hop, under one second against tens of seconds of computation. Table&nbsp;VII projects the result.</p>
+
+<div class="tbl"><div class="tcap"><span class="tn">TABLE VII</span><span class="tt">Projected Mesh Capacity for Larger Models (Q4_0, Layer Split)</span></div>
+<table><thead><tr><th>Model</th><th><i>W</i> (GB)</th><th>Phones <i>k</i></th><th>One stream (tok/s)</th><th><i>k</i> streams (tok/s)</th></tr></thead>
+<tbody>
+<tr><td>3B (measured)</td><td>2.0</td><td>1</td><td>6.6</td><td>6.6</td></tr>
+<tr><td>7B</td><td>4.6</td><td>1</td><td>2.9</td><td>2.9</td></tr>
+<tr><td>14B</td><td>8.8</td><td>2</td><td>1.5</td><td>3.0</td></tr>
+<tr><td>32B</td><td>19.5</td><td>3</td><td>0.7</td><td>2.1</td></tr>
+<tr><td>72B</td><td>43.6</td><td>7</td><td>0.3</td><td>2.1</td></tr>
+</tbody></table>
+<div class="tnote">From Eq.&nbsp;(1) and (11) with <i>B</i>&nbsp;=&nbsp;13.3&nbsp;GB/s, <i>C</i>&nbsp;=&nbsp;7.1&nbsp;GB, <i>h</i>&nbsp;=&nbsp;1&nbsp;ms, 0.6&nbsp;B/parameter; without batching.</div></div>
+
+<p>The table shows the mesh's trade. Seven 12&nbsp;GB phones could hold a 72B model that no single phone can, at a third of a token per second for one conversation; batching (9) would multiply each column again. The memory of the mesh grows with every phone, and its total throughput with every conversation in flight, but the speed of one conversation stays bound by <i>B</i>/<i>W</i>.</p>
+
+<h3>D. Draft and Main Model on Different Phones</h3>
+<p>On one phone the draft and the main model share the CPU and its memory bandwidth, so guessing and checking add up in (7). On two phones the draft can guess the next round while the main model checks the current one, so the round time becomes the larger of the two plus two hops:</p>
+<div class="eq">S<sub>2</sub> = <span class="frac"><span>(a + 1)&thinsp;t<sub>m</sub></span><span>max(g&thinsp;t<sub>d</sub>, t<sub>c</sub>) + 2h</span></span><span class="n">(13)</span></div>
+<p class="noind">For the 3B model with four guesses this is an upper bound of 1.89, against 1.22 on one phone, reached only when the draft's guesses for the next round are not wasted by a rejection. The mesh thus turns a draft that barely pays on one phone into a second phone's useful work.</p>
+
+<h3>E. Design Rules</h3>
+<ul class="rules">
+<li>Run nodes on the CPU with Q4_0 weights; use the GPU only for models whose matrices reach its tuned kernels.</li>
+<li>Size a node's model to <i>B</i>/<i>W</i> and its memory to 60% of RAM; budget the cache with (3).</li>
+<li>Batch conversations on each node before adding nodes (9).</li>
+<li>Route by prefix: keep a conversation on the node that holds its cache (6).</li>
+<li>Split models larger than a node by layers, not within layers (11, 12).</li>
+<li>Give a draft model only a quarter of the main model's size, or its own phone (8, 13).</li>
+</ul>
+
+<h2>VII. Discussion</h2>
+<p><span class="runin">Lessons on method:</span> Three hypotheses we started from were wrong: that the GPU would be faster, that its slowness came from transfers, and that a draft with a high acceptance rate would be faster. Each was caught only because measurement on the real device was cheap, and each was then explained by a model with measured terms. The same approach is what a mesh needs: its design must rest on node numbers, not on analogy with data-centre GPUs, where compute is plentiful and links are fast.</p>
+<p><span class="runin">Limitations:</span> All results come from one phone and mostly from one model family, with small samples at temperature zero. The mesh numbers of Section&nbsp;VI are projections: the router, layer split and cross-phone drafting are not yet implemented, the link rate is assumed, and power, heat and battery wear under continuous load, which decide the cost of a phone mesh, were not measured. GPU results apply to OpenCL on the Adreno&nbsp;710 with one compiler version.</p>
+
+<h2>VIII. Conclusion</h2>
+<p>A mid-range ARM64 phone is a usable inference node: with Q4_0 weights on its CPU it answers at about 13&nbsp;GB/s divided by the model size, reads prompts at over 300 billion operations per second, holds models up to about 11B parameters, and, once tuned, keeps its screen responsive, frees itself when clients leave, starts follow-up turns 20&times; sooner and accepts a draft model when the numbers say it pays. From these measured quantities follow the rules for a mesh of such phones: batch on each node, route by prefix, split large models by layers, and give drafts their own phone. The next steps are batched decoding on the node, a router with cache affinity, a layer-split pipeline across phones, and measurements of power and heat, so that a mesh of inexpensive phones can be compared with dedicated AI hardware in tokens per second per unit of cost and energy.</p>
+
+</div>
+</body>
+</html>

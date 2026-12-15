@@ -1,0 +1,309 @@
+{
+  "device": {
+    "soc": "Snapdragon 7s Gen 2",
+    "gpu": "Adreno 710",
+    "cpu_threads": 4,
+    "os": "Android 16"
+  },
+  "formats": {
+    "model": "Qwen2.5 0.5B Instruct",
+    "prompt_tokens": 546,
+    "rows": [
+      {
+        "backend": "CPU",
+        "format": "Q4_K_M",
+        "prompt_ms": 5593,
+        "gen_tokens": 19,
+        "gen_ms": 913,
+        "worst_frame_ms": 1300
+      },
+      {
+        "backend": "CPU",
+        "format": "Q4_0",
+        "prompt_ms": 2074,
+        "gen_tokens": 18,
+        "gen_ms": 806,
+        "worst_frame_ms": 1260
+      },
+      {
+        "backend": "CPU",
+        "format": "Q8_0",
+        "prompt_ms": 1805,
+        "gen_tokens": 18,
+        "gen_ms": 1001,
+        "worst_frame_ms": 1300
+      },
+      {
+        "backend": "GPU",
+        "format": "Q4_K_M",
+        "slice": 64,
+        "pause_ms": 4,
+        "prompt_ms": 12069,
+        "gen_tokens": 19,
+        "gen_ms": 1706,
+        "worst_frame_ms": null
+      },
+      {
+        "backend": "GPU",
+        "format": "Q4_0",
+        "slice": 64,
+        "pause_ms": 4,
+        "prompt_ms": 12263,
+        "gen_tokens": 18,
+        "gen_ms": 1771,
+        "worst_frame_ms": 647
+      },
+      {
+        "backend": "GPU",
+        "format": "Q8_0",
+        "slice": 64,
+        "pause_ms": 4,
+        "prompt_ms": 10909,
+        "gen_tokens": 18,
+        "gen_ms": 1669,
+        "worst_frame_ms": 2737
+      }
+    ]
+  },
+  "slices": {
+    "model": "Qwen2.5 0.5B Q4_0 on the GPU",
+    "prompt_tokens": 546,
+    "rows": [
+      {
+        "slice": 64,
+        "pause_ms": 4,
+        "prompt_ms": 12263,
+        "worst_frame_ms": 647
+      },
+      {
+        "slice": 128,
+        "pause_ms": 0,
+        "prompt_ms": 15109,
+        "worst_frame_ms": 2456
+      },
+      {
+        "slice": 256,
+        "pause_ms": 0,
+        "prompt_ms": 15713,
+        "worst_frame_ms": 4160
+      }
+    ]
+  },
+  "kernels": {
+    "model": "Qwen2.5 0.5B Q4_0 on the GPU",
+    "prompt_tokens": 462,
+    "prompt_wall_ms": 10780,
+    "gpu_busy_ms": 10541,
+    "graph_nodes": 945,
+    "graph_splits": 2,
+    "prompt": [
+      {
+        "part": "K and V projections (generic Q4_0 kernel)",
+        "ms": 4194
+      },
+      {
+        "part": "Attention KQ and KQV (generic F16 kernel)",
+        "ms": 3756
+      },
+      {
+        "part": "Q and feed-forward (Adreno Q4_0 kernel)",
+        "ms": 1651
+      },
+      {
+        "part": "Other kernels",
+        "ms": 940
+      }
+    ],
+    "fast_path_rows": 512,
+    "kv_rows": {
+      "Qwen2.5 0.5B": 128,
+      "Qwen2.5 1.5B": 256,
+      "Gemma 3 1B": 256,
+      "Llama 3.2 1B": 512,
+      "Qwen3 1.7B": 1024,
+      "Llama 3.2 3B": 1024
+    }
+  },
+  "prefix_cache": {
+    "model": "Qwen2.5 0.5B Q4_0, CPU",
+    "turns": [
+      {
+        "turn": 1,
+        "prompt_tokens": 711,
+        "cached": 0,
+        "prompt_ms": 2684
+      },
+      {
+        "turn": 2,
+        "prompt_tokens": 740,
+        "cached": 723,
+        "prompt_ms": 135
+      },
+      {
+        "turn": 3,
+        "prompt_tokens": 767,
+        "cached": 752,
+        "prompt_ms": 154
+      },
+      {
+        "turn": 4,
+        "prompt_tokens": 793,
+        "cached": 779,
+        "prompt_ms": 132
+      }
+    ],
+    "same_prompt": {
+      "prompt_tokens": 740,
+      "fresh_ms": 2752,
+      "cached_ms": 32
+    }
+  },
+  "disconnect": {
+    "keepalive_2s_detect_s": 8,
+    "keepalive_1s_detect_s": 5,
+    "first_wait_s": 2
+  },
+  "speculative_1_5b": {
+    "main": "Qwen2.5 1.5B Q4_0",
+    "draft": "Qwen2.5 0.5B Q4_0",
+    "answer_tokens": 160,
+    "main_token_ms": 83,
+    "draft_guess_ms": 42,
+    "rows": [
+      {
+        "max_guesses": 0,
+        "min_prob": null,
+        "tok_s": 11.4,
+        "rounds": 159,
+        "kept": 0,
+        "guessed": 0,
+        "guess_ms": 0,
+        "check_ms": 13284
+      },
+      {
+        "max_guesses": 4,
+        "min_prob": 0.6,
+        "tok_s": 12.5,
+        "rounds": 40,
+        "kept": 120,
+        "guessed": 136,
+        "guess_ms": 6262,
+        "check_ms": 5821
+      },
+      {
+        "max_guesses": 8,
+        "min_prob": 0.6,
+        "tok_s": 12.2,
+        "rounds": 27,
+        "kept": 133,
+        "guessed": 171,
+        "guess_ms": 7128,
+        "check_ms": 5160
+      }
+    ],
+    "identical_answers": "3 of 3",
+    "rows_extra": [
+      {
+        "max_guesses": 6,
+        "min_prob": 0.7,
+        "tok_s": 11.7,
+        "rounds": 34,
+        "kept": 126,
+        "guessed": 140,
+        "guess_ms": 6348,
+        "check_ms": 6507
+      }
+    ]
+  },
+  "tests": {
+    "server": 37,
+    "app_unit": 12
+  },
+  "speculative_3b": {
+    "main": "Qwen2.5 3B Q4_0",
+    "draft": "Qwen2.5 0.5B Q4_0",
+    "answer_tokens": 160,
+    "main_token_ms": 150,
+    "draft_guess_ms": 50,
+    "rows": [
+      {
+        "max_guesses": 0,
+        "min_prob": null,
+        "tok_s": 6.4,
+        "rounds": 159,
+        "kept": 0,
+        "guessed": 0,
+        "guess_ms": 0,
+        "check_ms": 23936
+      },
+      {
+        "max_guesses": 4,
+        "min_prob": 0.6,
+        "tok_s": 7.6,
+        "rounds": 45,
+        "kept": 115,
+        "guessed": 134,
+        "guess_ms": 7109,
+        "check_ms": 12667
+      },
+      {
+        "max_guesses": 8,
+        "min_prob": 0.6,
+        "tok_s": 7.2,
+        "rounds": 34,
+        "kept": 126,
+        "guessed": 170,
+        "guess_ms": 8469,
+        "check_ms": 12574
+      }
+    ],
+    "identical_answers": "3 of 3"
+  },
+  "speculative_questions": {
+    "note": "three questions, temperature 0; 1.5B with 8 guesses p 0.6, 3B with 4 guesses p 0.6",
+    "rows": [
+      {
+        "main": "1.5B",
+        "question": "Prime-number function",
+        "tokens": 160,
+        "plain_s": 13.7,
+        "draft_s": 13.6
+      },
+      {
+        "main": "1.5B",
+        "question": "Planets in order",
+        "tokens": 17,
+        "plain_s": 1.9,
+        "draft_s": 1.5
+      },
+      {
+        "main": "1.5B",
+        "question": "Why the sky is blue",
+        "tokens": 81,
+        "plain_s": 7.1,
+        "draft_s": 9.8
+      },
+      {
+        "main": "3B",
+        "question": "Prime-number function",
+        "tokens": 160,
+        "plain_s": 25.8,
+        "draft_s": 21.0
+      },
+      {
+        "main": "3B",
+        "question": "Planets in order",
+        "tokens": 48,
+        "plain_s": 8.1,
+        "draft_s": 6.8
+      },
+      {
+        "main": "3B",
+        "question": "Why the sky is blue",
+        "tokens": 48,
+        "plain_s": 7.8,
+        "draft_s": 9.1
+      }
+    ]
+  }
+}

@@ -271,10 +271,12 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] Notice a client that disconnects during a non-streaming request: the model stops within seconds instead of running to the end
 - [x] OpenCL keeps the screen responsive: the prompt goes to the GPU in 64-token slices with a short pause, so the phone no longer freezes. Still 2-7x slower than the CPU on an Adreno 710, so it stays experimental and off by default
 
+**Done since v1.5.1 (next release)**
+- [x] Speculative decoding: a small draft model guesses a few tokens and the main model checks them in one pass; answers stay identical. The app picks an installed model at most a quarter of the main model's size (Models tab, on by default, CPU only). Measured: Qwen2.5 3B answers 13% faster with Qwen2.5 0.5B as draft; for 1.5B the draft is too slow to help, so none is used
+
 **Next**
-- [ ] Speculative decoding: a small draft model guesses a few tokens and the larger model checks them in one pass, for faster answers from 1.5B-4B models on the CPU
 - [ ] Voice input: record or attach audio in the chat; on-device speech-to-text (whisper.cpp) so the model understands voice recordings, plus an OpenAI-compatible `/v1/audio/transcriptions`
-- [ ] v2.0: Mesh LLM, inference spread across several phones on the same network
+- [ ] v2.0: Mesh LLM, inference spread across several phones on the same network (design and projections in the [paper](docs/paper/lighthouse-paper.pdf))
 - [ ] v3.0: On-device AI agent, an Android agent system modelled on [PalmClaw](https://github.com/ModalityDance/PalmClaw)'s design and written for Lighthouse (PalmClaw is AGPL-3.0, so its ideas are reused, not its code):
   - [ ] Agent loop on the phone's own model: tool calls through the local OpenAI-compatible server, no cloud API needed
   - [ ] Typed device tools (files, calendar, contacts, notifications, device info) behind Android permissions, a per-action user confirmation and a workspace boundary
@@ -287,6 +289,8 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 ---
 
 ## Benchmarks
+
+The measurements, method and an analytical model, with the design of a phone mesh derived from them, are written up as a paper: [Phones as AI Hardware (PDF)](docs/paper/lighthouse-paper.pdf).
 
 Qwen2.5 0.5B Instruct on a Xiaomi 23122PCD1G (Snapdragon 7s Gen 2, Adreno 710 GPU, Android 16), one
 request with a 546-token prompt and a short answer, measured with [`tools/bench/bench.sh`](tools/bench/bench.sh)
