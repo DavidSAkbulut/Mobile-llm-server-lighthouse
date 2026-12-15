@@ -12,14 +12,14 @@
 <p align="center">
   <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/latest"><b>⬇ Download the latest APK</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.0/Lighthouse-v1.5.0-arm64.apk">v1.5.0 (13.9 MB)</a>
+  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.1/Lighthouse-v1.5.1-arm64.apk">v1.5.1 (13.9 MB)</a>
 </p>
 
 ---
 
 ## Download and install
 
-1. Download **[Lighthouse-v1.5.0-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.0/Lighthouse-v1.5.0-arm64.apk)** on the phone
+1. Download **[Lighthouse-v1.5.1-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.1/Lighthouse-v1.5.1-arm64.apk)** on the phone
    (all versions: [Releases](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases)).
 2. Open it and allow installs from your browser or file manager when Android asks.
 3. In the app, open **Models** and download **Qwen2.5 0.5B Instruct** (468 MB) to start.
@@ -262,6 +262,9 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] Chat tab keeps its conversations, model and settings when the server port changes (they were tied to the port before)
 - [x] The chat page reloads by itself while the server opens a new port
 
+**Done in v1.5.1**
+- [x] Prefix cache: the last request's context is kept, so the next one reads only its new part (a chat resends the whole conversation each turn, an agent the same long system prompt). Measured: the second turn of a 740-token chat reads its prompt in 0.14 s instead of 2.7 s
+
 **Done in v1.5.0**
 - [x] Hugging Face search inside the app (Models tab: search, pick a GGUF file, download; gated and split models are left out)
 - [x] The download list offers Q4_0 files: on the CPU they read prompts 2.7x faster than Q4_K_M (see [Benchmarks](#benchmarks))
@@ -269,7 +272,6 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] OpenCL keeps the screen responsive: the prompt goes to the GPU in 64-token slices with a short pause, so the phone no longer freezes. Still 2-7x slower than the CPU on an Adreno 710, so it stays experimental and off by default
 
 **Next**
-- [x] Prefix cache: the last request's context is kept, so the next one reads only its new part (a chat resends the whole conversation each turn, an agent the same long system prompt). Measured: the second turn of a 740-token chat reads its prompt in 0.14 s instead of 2.7 s
 - [ ] Speculative decoding: a small draft model guesses a few tokens and the larger model checks them in one pass, for faster answers from 1.5B-4B models on the CPU
 - [ ] Voice input: record or attach audio in the chat; on-device speech-to-text (whisper.cpp) so the model understands voice recordings, plus an OpenAI-compatible `/v1/audio/transcriptions`
 - [ ] v2.0: Mesh LLM, inference spread across several phones on the same network
