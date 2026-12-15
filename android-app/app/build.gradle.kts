@@ -31,6 +31,9 @@ android {
         externalNativeBuild {
             cmake {
                 arguments("-DANDROID_STL=c++_shared")
+                // Measuring builds only (-PclProfiling=true): llama.cpp times every OpenCL kernel
+                // and writes cl_profiling.csv into the app's files folder after each request.
+                if (project.findProperty("clProfiling") == "true") arguments("-DLIGHTHOUSE_CL_PROFILING=ON")
             }
         }
     }

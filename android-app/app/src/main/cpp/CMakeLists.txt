@@ -89,6 +89,11 @@ if(LIGHTHOUSE_OPENCL)
     # The precompiled kernel library is published for Windows on ARM only.
     set(GGML_OPENCL_USE_ADRENO_BIN_KERNELS OFF CACHE BOOL "" FORCE)
     set(GGML_OPENCL_ADRENO_BIN_KERNELS_FETCH OFF CACHE BOOL "" FORCE)
+    option(LIGHTHOUSE_CL_PROFILING "Time every OpenCL kernel (measuring builds only)" OFF)
+    set(GGML_OPENCL_PROFILING ${LIGHTHOUSE_CL_PROFILING} CACHE BOOL "" FORCE)
+    if (LIGHTHOUSE_CL_PROFILING)
+        add_compile_definitions(LIGHTHOUSE_CL_PROFILING)
+    endif()
 endif()
 
 # Under a path with spaces CMake calls clang++ by its 8.3 short name (CLANG_~1.EXE); clang then
