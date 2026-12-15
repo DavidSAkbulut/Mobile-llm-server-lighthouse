@@ -12,14 +12,14 @@
 <p align="center">
   <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/latest"><b>⬇ Download the latest APK</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.4.1/Lighthouse-v1.4.1-arm64.apk">v1.4.1 (13.8 MB)</a>
+  <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.0/Lighthouse-v1.5.0-arm64.apk">v1.5.0 (13.9 MB)</a>
 </p>
 
 ---
 
 ## Download and install
 
-1. Download **[Lighthouse-v1.4.1-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.4.1/Lighthouse-v1.4.1-arm64.apk)** on the phone
+1. Download **[Lighthouse-v1.5.0-arm64.apk](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.0/Lighthouse-v1.5.0-arm64.apk)** on the phone
    (all versions: [Releases](https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases)).
 2. Open it and allow installs from your browser or file manager when Android asks.
 3. In the app, open **Models** and download **Qwen2.5 0.5B Instruct** (468 MB) to start.
@@ -30,7 +30,7 @@
 The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256 (from v1.4.0 on):
 `5a7e99d95792ab639125d5c151c84aacf8f8e504dcdc5e9ca4b74467f7509696`
 
-**Coming from v1.3.0 or older?** v1.4.0 is signed with a new key, so Android will not install it over an older version. Uninstall the old Lighthouse first (its downloaded models and settings are removed with it), then install the new version. v1.4.0 updates to v1.4.1 directly.
+**Coming from v1.3.0 or older?** v1.4.0 is signed with a new key, so Android will not install it over an older version. Uninstall the old Lighthouse first (its downloaded models and settings are removed with it), then install the new version. v1.4.0 and later update directly.
 
 ---
 
@@ -262,11 +262,13 @@ Never commit the keystore. Keep a backup: every update must be signed with the s
 - [x] Chat tab keeps its conversations, model and settings when the server port changes (they were tied to the port before)
 - [x] The chat page reloads by itself while the server opens a new port
 
-**Next**
-- [x] OpenCL keeps the screen responsive: the prompt goes to the GPU in 64-token slices with a short pause, so the phone no longer freezes
-- [x] Measured on an Adreno 710 (Qwen2.5 0.5B, 546-token prompt): the GPU is 2-7x slower than the CPU for Q4_K_M, Q4_0 and Q8_0 alike, so OpenCL stays experimental and off by default. On the CPU, Q4_0 reads prompts 2.7x faster than Q4_K_M
-- [x] Notice a client that disconnects during a non-streaming request: the model stops within seconds instead of running to the end
+**Done in v1.5.0**
 - [x] Hugging Face search inside the app (Models tab: search, pick a GGUF file, download; gated and split models are left out)
+- [x] The download list offers Q4_0 files: on the CPU they read prompts 2.7x faster than Q4_K_M (see [Benchmarks](#benchmarks))
+- [x] Notice a client that disconnects during a non-streaming request: the model stops within seconds instead of running to the end
+- [x] OpenCL keeps the screen responsive: the prompt goes to the GPU in 64-token slices with a short pause, so the phone no longer freezes. Still 2-7x slower than the CPU on an Adreno 710, so it stays experimental and off by default
+
+**Next**
 - [ ] Voice input: record or attach audio in the chat; on-device speech-to-text (whisper.cpp) so the model understands voice recordings, plus an OpenAI-compatible `/v1/audio/transcriptions`
 - [ ] v2.0: Mesh LLM, inference spread across several phones on the same network
 - [ ] v3.0: On-device AI agent, an Android agent system modelled on [PalmClaw](https://github.com/ModalityDance/PalmClaw)'s design and written for Lighthouse (PalmClaw is AGPL-3.0, so its ideas are reused, not its code):
