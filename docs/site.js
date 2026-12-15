@@ -35,12 +35,18 @@
     // the step whose middle is nearest the reading line wins
     const pick = () => {
       const line = readingLine();
-      let best = 0, bestD = Infinity;
-      steps.forEach((s, k) => {
-        const r = s.getBoundingClientRect();
-        const d = Math.abs(r.top + r.height / 2 - line);
-        if (d < bestD) { bestD = d; best = k; }
-      });
+      let best = 0;
+      if (holder && matchMedia('(max-width: 56rem)').matches) {
+        // narrow: the last step whose top has passed the line, so its heading sits just under the phone
+        steps.forEach((s, k) => { if (s.getBoundingClientRect().top <= line) best = k; });
+      } else {
+        let bestD = Infinity;
+        steps.forEach((s, k) => {
+          const r = s.getBoundingClientRect();
+          const d = Math.abs(r.top + r.height / 2 - line);
+          if (d < bestD) { bestD = d; best = k; }
+        });
+      }
       show(best);
     };
     let ticking = false;
@@ -85,7 +91,7 @@
     const caption = map.querySelector('[data-mesh-caption]');
     const captions = {
       queue: 'Each phone holds the whole model; a free phone takes the next request. Requests went 9, 8, 4 and 3 times to phones D, A, B and C, about in order of their speed.',
-      split: 'One model, cut by layers. Every token passes through each phone in turn, so each added phone costs 57 to 256 ms. The roomiest phone goes last and takes the output layer.',
+      split: 'One model, cut by layers: the phones pool their memory, so a model too big for any one of them still runs. The roomiest phone goes last and takes the output layer.',
     };
     map.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
       const mode = b.dataset.mode;

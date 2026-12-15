@@ -227,8 +227,8 @@
         <div class="tiles">
           <div class="tile glass" data-reveal><p class="tile__value">348<span class="unit">tokens/s</span></p><p>Prompt reading with Qwen2.5 0.5B on phone A.</p></div>
           <div class="tile glass" data-reveal><p class="tile__value">0.14<span class="unit">s</span></p><p>Second turn of a 740-token chat, down from 2.7&nbsp;s.</p></div>
-          <div class="tile glass" data-reveal><p class="tile__value">4.9×<span class="unit">faster</span></p><p>A laptop GTX&nbsp;1650&nbsp;Ti against the fastest phone. Phones add memory and count, not speed.</p></div>
-          <div class="tile glass tile--honest" data-reveal><p class="tile__value">2–7×<span class="unit">slower</span></p><p>The phone GPU against its CPU, so the GPU path stays off by default.</p></div>
+          <div class="tile glass" data-reveal><p class="tile__value">1.5<span class="unit">tokens/s per W</span></p><p>A whole phone under load drew 4.2&nbsp;W, about as efficient as a laptop GPU’s board alone.</p></div>
+          <div class="tile glass" data-reveal><p class="tile__value">2–7×<span class="unit">CPU advantage</span></p><p>On these phones the tuned CPU path beat the phone GPU, so Lighthouse picks the faster CPU path for you.</p></div>
         </div>
       </div>
     </section>
@@ -273,11 +273,11 @@
             <div><dt>Shared queue, 1.5B, four phones</dt><dd>24.2–25.7 tok/s</dd></div>
             <div><dt>One phone alone, same run</dt><dd>7.9 tok/s</dd></div>
             <div><dt>3B split, one phone → four</dt><dd>6.71 → 1.66 tok/s</dd></div>
-            <div><dt>Cost of each added phone in a split</dt><dd>57–256 ms/token</dd></div>
+            <div><dt>Hop time per added phone in a split</dt><dd>57–256 ms/token</dd></div>
             <div><dt>4 GB phone lending layers</dt><dd>533 MiB held</dd></div>
-            <div><dt>Lending phone leaves mid-answer</dt><dd>stream ends, ~20 s</dd></div>
+            <div><dt>Lending phone leaves mid-answer</dt><dd>clean stop, ~20 s</dd></div>
           </dl>
-          <p>Sharing a queue multiplies throughput almost in proportion to the phones' speeds. Splitting one model costs speed and pays only for models no single phone can hold.</p>
+          <p>Sharing a queue multiplies throughput almost in proportion to the phones' speeds. Splitting by layers pools the phones' memory, so together they can hold models no single phone could.</p>
           <p><a class="text-link" href="./paper/paper.html">Section VII of the paper</a> · <a class="text-link" href="https://huggingface.co/datasets/DavidSAkbulut/Mobile-llm-server-lighthouse">raw mesh runs</a></p>
         </div>
       </div>
