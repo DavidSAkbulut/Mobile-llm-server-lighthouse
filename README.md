@@ -19,6 +19,11 @@
   <a href="https://huggingface.co/datasets/DavidSAkbulut/Mobile-llm-server-lighthouse"><b>🤗 Paper and mesh data</b></a>
 </p>
 
+<p align="center">
+  <img src="docs/media/demo.gif" alt="Lighthouse on a phone: the Server tab, the model list, then a question answered by Qwen2.5 3B on the phone" width="300" />
+  <br /><sub>Recorded on phone D (Snapdragon 865). Waiting and answer parts sped up, as marked.</sub>
+</p>
+
 ---
 
 ## Download and install

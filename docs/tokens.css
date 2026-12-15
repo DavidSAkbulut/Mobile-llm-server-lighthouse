@@ -16,15 +16,17 @@
   --container: 1400px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 160px; --section-gap-l: 200px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
 
-  /* the night-blue wall of the videos, the blush of their frames, the aurora of the horizon film */
-  --color-paper: oklch(9% 0.004 285); --color-paper-2: oklch(13% 0.006 285); --color-paper-3: oklch(19% 0.008 285);
-  --color-ink: oklch(98% 0.01 60); --color-ink-2: oklch(89% 0.015 60); --color-muted: oklch(75% 0.02 270); --color-ink-black: oklch(5% 0.003 285);
-  --color-rule: oklch(98% 0.01 60 / 0.16);
-  --color-accent: oklch(70% 0.22 30); --color-accent-ink: oklch(12% 0.01 285); --color-focus: oklch(86% 0.19 168);
-  --color-glass: oklch(14% 0.006 285 / 0.55); --color-glass-strong: oklch(9% 0.004 285 / 0.84); --color-glass-edge: oklch(98% 0.01 60 / 0.2);
-  --color-sheen: oklch(98% 0.01 60 / 0.12);
-  --color-veil: oklch(5% 0.003 285 / 0.5); --color-veil-deep: oklch(5% 0.003 285 / 0.9); --color-veil-mid: oklch(6% 0.004 285 / 0.66); --color-clear: oklch(5% 0.003 285 / 0);
-  --color-shadow: oklch(2% 0 0 / 0.75);
+  /* abyss blue-black, teal of the beacon, amber of its lamp, coral of the tower's band */
+  --color-paper: #060b10; --color-paper-2: #0c131c; --color-paper-3: #142030;
+  --color-ink: #f1f5f9; --color-ink-2: #cbd5e1; --color-muted: #8b9bb0; --color-ink-black: #03060a;
+  --color-rule: rgba(148, 197, 214, 0.16);
+  --color-teal: #2dd4bf; --color-cyan: #22d3ee; --color-amber: #f6c978; --color-coral: #fb923c; --color-app: #3ddc84;
+  --color-accent: #f6c978; --color-accent-ink: #06100f; --color-focus: #2dd4bf;
+  --color-glass: rgba(16, 27, 39, 0.72); --color-glass-strong: rgba(8, 14, 21, 0.9); --color-glass-edge: rgba(45, 212, 191, 0.2);
+  --color-sheen: rgba(255, 255, 255, 0.07);
+  --color-veil: rgba(3, 6, 10, 0.5); --color-veil-deep: rgba(3, 6, 10, 0.9); --color-veil-mid: rgba(3, 6, 10, 0.66); --color-clear: rgba(3, 6, 10, 0);
+  --color-shadow: rgba(0, 0, 0, 0.75);
+  --gradient-beam: linear-gradient(100deg, #f6c978 0%, #99f6e4 55%, #22d3ee 100%);
 
   --font-display: "Gloock", "Gloock fallback", ui-serif, serif; --font-body: "Hanken Grotesk", "Hanken fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace; --font-outlier: var(--font-display);

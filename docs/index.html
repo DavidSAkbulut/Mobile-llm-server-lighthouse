@@ -4,144 +4,337 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lighthouse: the AI server in your pocket</title>
-  <meta name="description" content="Lighthouse is an Android app that runs open AI models on a phone and serves them to every device on your Wi‑Fi through an OpenAI-compatible API." />
-  <meta name="theme-color" content="#0b1424" />
+  <meta name="description" content="Lighthouse is an Android app that runs open AI models on a phone, serves them to every device on your Wi‑Fi through an OpenAI-compatible API, and joins phones into a mesh." />
+  <meta name="theme-color" content="#060b10" />
+  <meta property="og:title" content="Lighthouse: the AI server in your pocket" />
+  <meta property="og:description" content="An Android app that serves open AI models to your whole Wi‑Fi and joins phones into a mesh." />
+  <meta property="og:image" content="https://davidsakbulut.github.io/Mobile-llm-server-lighthouse/media/demo-poster.jpg" />
   <link rel="icon" href="./media/emblem.jpg" />
   <link rel="preload" href="./fonts/gloock-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="./fonts/hanken-grotesk-var.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="./media/tunnel.jpg" as="image" fetchpriority="high" />
   <link rel="stylesheet" href="./site.css" />
   <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
-  <a class="skip" href="#inside">Skip to the page</a>
+  <a class="skip" href="#how">Skip to the page</a>
+
+  <div class="backdrop" aria-hidden="true">
+    <div class="backdrop__glow backdrop__glow--teal"></div>
+    <div class="backdrop__glow backdrop__glow--coral"></div>
+    <div class="backdrop__glow backdrop__glow--cyan"></div>
+    <svg class="backdrop__circuit">
+      <defs>
+        <pattern id="circuit" width="320" height="320" patternUnits="userSpaceOnUse">
+          <path d="M20 0V80L60 120V220" fill="none" stroke="#2dd4bf" />
+          <circle cx="60" cy="220" r="3" fill="#2dd4bf" />
+          <path d="M180 320V240L230 190V90L270 50" fill="none" stroke="#fb923c" />
+          <circle cx="270" cy="50" r="3" fill="#fb923c" />
+          <path d="M0 160H90L120 130H160" fill="none" stroke="#22d3ee" stroke-width="0.8" />
+          <circle cx="160" cy="130" r="2.5" fill="#f6c978" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#circuit)" />
+    </svg>
+  </div>
 
   <nav class="dock" aria-label="Sections">
     <a class="dock__mark" href="#top" aria-label="Lighthouse, back to the top">
-      <img src="./media/emblem.jpg" alt="" width="32" height="32" />
-      <span class="wordmark">Lighthouse</span>
+      <img src="./media/emblem.jpg" alt="" width="36" height="36" />
+      <span class="wordmark">Lighthouse<small>Local AI server for Android</small></span>
     </a>
-    <a class="dock__link" href="#inside">Inside</a>
+    <a class="dock__link" href="#how">How it works</a>
+    <a class="dock__link" href="#demo">Demo</a>
     <a class="dock__link" href="#measured">Measured</a>
-    <a class="dock__link" href="#network">Network</a>
     <a class="dock__link" href="#mesh">Mesh</a>
-    <a class="dock__link" href="./paper/lighthouse-paper.pdf">Paper</a>
+    <a class="dock__link" href="#api">API</a>
+    <a class="dock__link" href="#paper">Paper</a>
     <a class="dock__cta" href="#download">Download</a>
   </nav>
 
   <main id="top">
-    <!-- Hero and descent share one stage: the phone stays while the story goes through it. -->
-    <section class="descent" aria-label="Lighthouse, one phone from the outside in">
-      <div class="descent__pin">
-      <div class="descent__stage" aria-hidden="true">
-        <video class="descent__film" autoplay muted loop playsinline preload="auto" poster="./media/tunnel.jpg">
-          <source src="./media/tunnel.mp4" type="video/mp4" />
-        </video>
-        <div class="descent__veil"></div>
-      </div>
-
-      <figure class="phone" aria-label="The Lighthouse app on an Android phone">
-        <div class="phone__front">
-          <div class="ply ply--chassis" aria-hidden="true"></div>
-          <div class="ply ply--board" aria-hidden="true"><img src="./media/flat-board.webp" alt="" width="720" height="430" loading="lazy" /></div>
-          <div class="ply ply--glass" aria-hidden="true"></div>
-          <div class="ply ply--screen">
-            <img class="phone__shot phone__shot--chat" src="./media/app-chat.webp" alt="The Chat tab: a model on the phone answering a question" width="540" height="1200" loading="lazy" />
-            <img class="phone__shot phone__shot--server" src="./media/app-server.webp" alt="The Server tab: the phone's addresses on the Wi‑Fi and a QR code to open the chat elsewhere" width="540" height="1200" />
-          </div>
-          <div class="phone__bezel" aria-hidden="true"></div>
-        </div>
-        <div class="phone__back" aria-hidden="true"><img src="./media/flat-back.webp" alt="" width="414" height="900" loading="lazy" /></div>
-      </figure>
-      <p class="chip-tag chip-tag--soc" aria-hidden="true">System-on-chip: its CPU cores run the model</p>
-      <p class="chip-tag chip-tag--ram" aria-hidden="true">Memory: the model and the kept chat</p>
-      </div>
-
-      <div class="descent__copy container">
-        <header class="hero">
-          <h1 class="hero__head">The server was in your pocket.</h1>
-          <p class="hero__lede">An Android app that serves open AI models to your whole Wi‑Fi.</p>
-          <div class="hero__actions">
-            <a class="button button--primary" href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.1/Lighthouse-v1.5.1-arm64.apk">Download the APK</a>
-            <a class="button button--glass" href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse">Source on GitHub</a>
-          </div>
-          <p class="hero__paper"><a class="text-link" href="./paper/lighthouse-paper.pdf">Read the paper (PDF)</a></p>
-        </header>
-
-        <div class="layers" id="inside">
-          <article class="layer glass" data-reveal>
-            <h2 class="layer__head">llama.cpp, compiled for this phone</h2>
-            <p>GGUF models run on the CPU, on the fastest code path this chip has. Phone GPUs get an OpenCL path.</p>
-          </article>
-          <article class="layer glass" data-reveal>
-            <h2 class="layer__head">One queue for every request</h2>
-            <p>Requests wait their turn and stop when the client leaves. The last chat stays in memory, so the next turn reads only what is new.</p>
-          </article>
-          <article class="layer glass" data-reveal>
-            <h2 class="layer__head">A door that speaks OpenAI</h2>
-            <p>Chat, completions and embeddings on port 8080. Any app that talks to OpenAI can talk to the phone instead.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="measured" id="measured" aria-labelledby="measured-head">
-      <video class="measured__film" autoplay muted loop playsinline preload="none" poster="./media/blocks.jpg" aria-hidden="true">
-        <source src="./media/blocks.mp4" type="video/mp4" />
+    <header class="hero">
+      <video class="hero__film" autoplay muted loop playsinline preload="auto" poster="./media/tunnel.jpg" aria-hidden="true">
+        <source src="./media/tunnel.mp4" type="video/mp4" />
       </video>
-      <div class="container measured__inner">
-        <div class="measured__intro">
-          <h2 id="measured-head" class="section-head">A mid-range phone, a real server.</h2>
-          <p class="section-lede">No lab, no cloud. Every number below was measured on an ordinary phone off the shelf.</p>
+      <div class="hero__veil" aria-hidden="true"></div>
+      <div class="hero__inner">
+        <p class="badge"><span class="badge__dot" aria-hidden="true"></span>OpenAI-compatible · port 8080 · no cloud</p>
+        <h1 class="hero__head">The server was <span class="beam-text">in your pocket.</span></h1>
+        <p class="hero__lede">An Android app that runs open AI models on the phone, serves them to every screen on your Wi‑Fi, and joins phones into a mesh.</p>
+        <div class="hero__actions">
+          <a class="button button--primary" href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.1/Lighthouse-v1.5.1-arm64.apk">Download the APK</a>
+          <a class="button button--glass" href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12 2C6.48 2 2 6.48 2 12.02c0 4.42 2.87 8.18 6.84 9.5.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.03A9.56 9.56 0 0 1 12 6.84c.85 0 1.71.12 2.5.34 1.91-1.3 2.75-1.03 2.75-1.03.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.94.36.31.68.92.68 1.86v2.75c0 .27.18.58.69.48A10.02 10.02 0 0 0 22 12.02C22 6.48 17.52 2 12 2z"/></svg>Source on GitHub</a>
         </div>
-        <div class="figures">
-          <figure class="figure-tile glass figure-tile--wide">
-            <p class="figure-tile__value num">348<span class="unit">tokens/s</span></p>
-            <figcaption>Prompt reading on the CPU with Qwen2.5 0.5B Q4_0, mean of five runs.</figcaption>
-          </figure>
-          <figure class="figure-tile glass figure-tile--tall">
-            <p class="figure-tile__value num">0.14<span class="unit">s</span></p>
-            <figcaption>The second turn of a 740-token chat, down from 2.7 s: the shared start of the prompt is kept.</figcaption>
-          </figure>
-          <figure class="figure-tile glass">
-            <p class="figure-tile__value num">6.2<span class="unit">tokens/s</span></p>
-            <figcaption>Qwen2.5 3B answering on the CPU, mean of five runs. A laptop GPU is 9 times faster.</figcaption>
-          </figure>
-          <figure class="figure-tile glass figure-tile--honest">
-            <p class="figure-tile__value num">2 to 7<span class="unit">times slower</span></p>
-            <figcaption>The OpenCL GPU path against the CPU on this phone, so it stays off by default.</figcaption>
-          </figure>
+        <ul class="hero__facts">
+          <li><strong>6.2</strong> tokens/s, Qwen2.5 3B on a mid-range phone</li>
+          <li><strong>3.2×</strong> the tokens with four phones in a mesh</li>
+          <li><strong>0</strong> accounts, 0 cloud calls</li>
+        </ul>
+        <a class="cue" href="#how">Scroll: the phone builds itself
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </a>
+      </div>
+    </header>
+
+    <section class="assembly container" id="how" aria-label="How Lighthouse works, step by step">
+      <div class="assembly__story">
+        <div class="assembly__track glass">
+          <div class="track__row"><b data-stage-label>Stage 01 / 05 · Chip</b><span data-stage-percent>20%</span></div>
+          <div class="track__bar"><div class="track__fill" data-stage-fill></div></div>
+          <div class="track__pills">
+            <button class="pill" type="button" data-goto="0" aria-current="step">1. Chip</button>
+            <button class="pill" type="button" data-goto="1">2. Server</button>
+            <button class="pill" type="button" data-goto="2">3. Chat</button>
+            <button class="pill" type="button" data-goto="3">4. Speed</button>
+            <button class="pill" type="button" data-goto="4">5. Mesh</button>
+          </div>
         </div>
-        <p class="measured__more"><a class="text-link" href="./paper/lighthouse-paper.pdf">Read the method in the paper</a></p>
+        <div class="steps">
+          <article class="step glass" data-step="0" data-label="Chip">
+            <p class="eyebrow">01 · The phone you already have</p>
+            <h2>llama.cpp, compiled for this chip</h2>
+            <p>Any 64-bit ARM Android phone, Android 9 or newer. GGUF models run on the CPU cores, on the fastest code path the chip has; a phone without dot-product instructions gets a generic one, so even a 4&nbsp;GB phone from 2020 takes part.</p>
+            <p>A model may use at most 60% of the phone's memory, so Android does not stop the server for taking too much.</p>
+          </article>
+          <article class="step glass" data-step="1" data-label="Server">
+            <p class="eyebrow eyebrow--cyan">02 · A door that speaks OpenAI</p>
+            <h2>One tap, and the phone is a server</h2>
+            <p>The Server tab opens port <span class="mono">8080</span> and announces <span class="mono">lighthouse.local</span> on the Wi‑Fi. Chat, completions, embeddings and model lists answer in the OpenAI format, so existing apps and agents work unchanged.</p>
+            <p>A QR code opens the chat on another phone; an optional API key keeps strangers out.</p>
+          </article>
+          <article class="step glass" data-step="2" data-label="Chat">
+            <p class="eyebrow eyebrow--amber">03 · Chat on the phone itself</p>
+            <h2>One queue, and memory of the last chat</h2>
+            <p>Requests wait their turn and stop when the client leaves. The shared start of a conversation stays in memory, so the second turn of a 740-token chat was read in <strong>0.14&nbsp;s instead of 2.7&nbsp;s</strong>.</p>
+            <p>A small draft model can guess ahead; the app switches it off during an answer when it does not pay.</p>
+          </article>
+          <article class="step glass" data-step="3" data-label="Speed">
+            <p class="eyebrow">04 · Measured, not promised</p>
+            <h2>Answer speed is memory speed</h2>
+            <p>Generating a token reads every weight once, so a phone answers at about its memory bandwidth divided by the model size. With Qwen2.5 3B four phones answered at <strong>3.3 to 11.6 tokens/s</strong>, five runs each.</p>
+            <p>An older flagship chip beat a newer mid-range one by 1.9×.</p>
+          </article>
+          <article class="step glass" data-step="4" data-label="Mesh">
+            <p class="eyebrow eyebrow--coral">05 · Phones together</p>
+            <h2>A mesh of phones on one Wi‑Fi</h2>
+            <p>Phones with the same mesh key find each other, sign every call and talk over TLS. Four phones sharing one queue served <strong>25.7 tokens/s against 7.9</strong> for one.</p>
+            <p>A model too big for one phone can be split by layers across several. <a class="text-link" href="#mesh">How the mesh works</a></p>
+          </article>
+        </div>
+      </div>
+
+      <div class="assembly__phone">
+        <figure class="device" aria-label="The Lighthouse app on an Android phone, changing with each step">
+          <span class="device__button device__button--power" aria-hidden="true"></span>
+          <span class="device__button device__button--volume" aria-hidden="true"></span>
+          <div class="device__screen">
+            <span class="device__hole" aria-hidden="true"></span>
+            <div class="layer is-on" data-layer="0">
+              <img src="./media/flat-chassis.webp" alt="The inside of a phone: the board that runs the model" width="533" height="938" />
+              <p class="layer__tag layer__tag--top"><b>System on a chip</b> · its CPU cores run the model</p>
+              <p class="layer__tag layer__tag--bottom"><b>Memory</b> · holds the weights and the kept chat</p>
+            </div>
+            <div class="layer" data-layer="1">
+              <img src="./media/app-server.webp" alt="The Server tab: addresses on the Wi‑Fi and a QR code" width="540" height="1200" loading="lazy" />
+            </div>
+            <div class="layer" data-layer="2">
+              <img src="./media/app-chat.webp" alt="The Chat tab: a model on the phone answering" width="540" height="1200" loading="lazy" />
+            </div>
+            <div class="layer" data-layer="3">
+              <div class="app">
+                <div class="app__status"><span>Measured</span><span>n = 5</span></div>
+                <div class="app__bar"><img src="./media/emblem.jpg" alt="" />Answer speed<span class="app__chip">CPU</span></div>
+                <div class="app__body">
+                  <div class="app__card"><h4>Qwen2.5 3B Q4_0</h4>
+                    <div class="app__bars">
+                      <div class="app__barrow"><span>Phone D</span><span class="app__track"><span class="app__fill" style="--v:100%"></span></span><span>11.6</span></div>
+                      <div class="app__barrow"><span>Phone A</span><span class="app__track"><span class="app__fill" style="--v:53%"></span></span><span>6.2</span></div>
+                      <div class="app__barrow"><span>Phone B</span><span class="app__track"><span class="app__fill" style="--v:28%"></span></span><span>3.3</span></div>
+                      <div class="app__barrow"><span>Phone C</span><span class="app__track"><span class="app__fill" style="--v:28%"></span></span><span>3.3</span></div>
+                    </div>
+                    <p class="app__muted" style="margin-top:8px">tokens per second, four threads</p>
+                  </div>
+                  <div class="app__card"><h4>Prompt reading, 0.5B, phone A</h4><p class="app__big">348<small>tokens/s</small></p></div>
+                  <div class="app__card"><h4>Whole phone under load</h4><p class="app__big">4.2<small>W · 1.5 tokens/s per W</small></p></div>
+                </div>
+              </div>
+            </div>
+            <div class="layer" data-layer="4">
+              <div class="app">
+                <div class="app__status"><span>Mesh</span><span>TLS</span></div>
+                <div class="app__bar"><img src="./media/emblem.jpg" alt="" />One mesh key<span class="app__chip">4 phones</span></div>
+                <div class="app__body">
+                  <div class="app__card"><h4>Phones on this Wi‑Fi</h4>
+                    <div class="app__row"><span><i class="app__dot"></i>Phone A</span><span class="app__muted">entry</span></div>
+                    <div class="app__row"><span><i class="app__dot"></i>Phone B</span><span class="app__muted">serves</span></div>
+                    <div class="app__row"><span><i class="app__dot app__dot--amber"></i>Phone C</span><span class="app__muted">lends layers</span></div>
+                    <div class="app__row"><span><i class="app__dot"></i>Phone D</span><span class="app__muted">serves</span></div>
+                  </div>
+                  <div class="app__card"><h4>Shared queue, Qwen2.5 1.5B</h4><p class="app__big">25.7<small>tokens/s · one phone 7.9</small></p></div>
+                  <div class="app__card"><h4>Calls between phones</h4><p class="app__muted">Signed with the mesh key and sent over TLS.</p></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
       </div>
     </section>
 
-    <section class="network container" id="network" aria-labelledby="network-head">
-      <div class="network__copy">
-        <h2 id="network-head" class="section-head">Every screen on the Wi‑Fi can ask it</h2>
+    <section class="section container" id="demo" aria-labelledby="demo-head">
+      <div class="demo">
+        <div class="demo__copy" data-reveal>
+          <p class="eyebrow">Demo · recorded on a phone</p>
+          <h2 class="section-head" id="demo-head">From the drawer to a server in a minute.</h2>
+          <p class="section-lede">Pick a model, start the server, ask. Then open the same chat from a laptop on the Wi‑Fi.</p>
+          <ol class="demo__steps">
+            <li><b>Models</b> · choose from the catalog or search Hugging Face</li>
+            <li><b>Server</b> · one switch opens port 8080</li>
+            <li><b>Chat</b> · the answer streams from the phone</li>
+          </ol>
+        </div>
+        <figure class="demo__frame" data-reveal>
+          <video autoplay muted loop playsinline preload="none" poster="./media/demo-poster.jpg" width="360" height="800">
+            <source src="./media/demo.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Screen recording, not sped up except where marked.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section container" id="measured" aria-labelledby="measured-head">
+      <div class="section-intro" data-reveal>
+        <p class="eyebrow">Four phones, five runs each</p>
+        <h2 class="section-head" id="measured-head">Ordinary phones, measured like servers.</h2>
+        <p class="section-lede">Every number below comes from repeated runs on phones off the shelf, named here by their hardware.</p>
+      </div>
+      <div class="measured__grid">
+        <div class="chart glass" data-reveal>
+          <div class="chart__head">
+            <h3>Answer speed, tokens per second</h3>
+            <div class="segmented" role="group" aria-label="Model">
+              <button type="button" data-model="15" aria-pressed="false">Qwen2.5 1.5B</button>
+              <button type="button" data-model="3" aria-pressed="true">Qwen2.5 3B</button>
+            </div>
+          </div>
+          <ol class="bars" data-bars>
+            <li class="bar" data-v15="20.9" data-v3="11.6"><span class="bar__label">Phone D<small>Snapdragon 865 · 6 GB</small></span><span class="bar__track"><span class="bar__fill"></span></span><span class="bar__value">11.6</span></li>
+            <li class="bar" data-v15="10.9" data-v3="6.2"><span class="bar__label">Phone A<small>Snapdragon 7s Gen 2 · 12 GB</small></span><span class="bar__track"><span class="bar__fill"></span></span><span class="bar__value">6.2</span></li>
+            <li class="bar" data-v15="6.5" data-v3="3.28"><span class="bar__label">Phone C<small>Exynos 9611 · 4 GB</small></span><span class="bar__track"><span class="bar__fill"></span></span><span class="bar__value">3.3</span></li>
+            <li class="bar" data-v15="6.0" data-v3="3.3"><span class="bar__label">Phone B<small>Snapdragon 750G · 6 GB</small></span><span class="bar__track"><span class="bar__fill"></span></span><span class="bar__value">3.3</span></li>
+          </ol>
+          <p class="chart__note">Q4_0 weights, CPU with four threads, 496-token prompt, mean of five runs. Phone A also ran the Wi‑Fi hotspot.</p>
+        </div>
+        <div class="tiles">
+          <div class="tile glass" data-reveal><p class="tile__value">348<span class="unit">tokens/s</span></p><p>Prompt reading with Qwen2.5 0.5B on phone A.</p></div>
+          <div class="tile glass" data-reveal><p class="tile__value">0.14<span class="unit">s</span></p><p>Second turn of a 740-token chat, down from 2.7&nbsp;s.</p></div>
+          <div class="tile glass" data-reveal><p class="tile__value">4.9×<span class="unit">faster</span></p><p>A laptop GTX&nbsp;1650&nbsp;Ti against the fastest phone. Phones add memory and count, not speed.</p></div>
+          <div class="tile glass tile--honest" data-reveal><p class="tile__value">2–7×<span class="unit">slower</span></p><p>The phone GPU against its CPU, so the GPU path stays off by default.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section container" id="mesh" aria-labelledby="mesh-head">
+      <div class="section-intro" data-reveal>
+        <p class="eyebrow">Mesh · built and measured</p>
+        <h2 class="section-head" id="mesh-head">Phones that work together.</h2>
+        <p class="section-lede">Give phones on one Wi‑Fi the same mesh key. Any of them can be the entry: clients talk to it, and it hands the work to the others.</p>
+      </div>
+      <div class="mesh__grid">
+        <div class="meshmap glass" data-meshmap data-mode="queue" data-reveal>
+          <div class="segmented" role="group" aria-label="Mesh mode">
+            <button type="button" data-mode="queue" aria-pressed="true">Queue sharing</button>
+            <button type="button" data-mode="split" aria-pressed="false">Layer split</button>
+          </div>
+          <svg viewBox="0 0 640 380" role="img" aria-labelledby="meshmap-title">
+            <title id="meshmap-title">Phone A is the entry; phones B, C and D are joined to it over the Wi‑Fi</title>
+            <path id="l-b" class="link" d="M320 120 L120 280" />
+            <path id="l-c" class="link" d="M320 120 L320 280" />
+            <path id="l-d" class="link" d="M320 120 L520 280" />
+            <g class="node node--entry"><rect x="230" y="36" width="180" height="84" rx="14" /><text x="320" y="64" text-anchor="middle">Phone A</text><text class="node__role" x="320" y="84" text-anchor="middle">ENTRY · 12 GB</text><text class="node__sub only-queue" x="320" y="104" text-anchor="middle">whole model</text><text class="node__sub only-split" x="320" y="104" text-anchor="middle">first layers</text></g>
+            <g class="node"><rect x="30" y="280" width="180" height="72" rx="14" /><text x="120" y="308" text-anchor="middle">Phone B</text><text class="node__sub" x="120" y="330" text-anchor="middle"><tspan class="only-queue">6 GB · whole model</tspan><tspan class="only-split">6 GB · lends layers</tspan></text></g>
+            <g class="node"><rect x="230" y="280" width="180" height="72" rx="14" /><text x="320" y="308" text-anchor="middle">Phone C</text><text class="node__sub" x="320" y="330" text-anchor="middle"><tspan class="only-queue">4 GB · whole model</tspan><tspan class="only-split">4 GB · lends layers</tspan></text></g>
+            <g class="node"><rect x="430" y="280" width="180" height="72" rx="14" /><text x="520" y="308" text-anchor="middle">Phone D</text><text class="node__sub" x="520" y="330" text-anchor="middle"><tspan class="only-queue">6 GB · whole model</tspan><tspan class="only-split">6 GB · lends layers</tspan></text></g>
+            <g class="only-queue">
+              <circle class="packet" r="6"><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#l-b" /></animateMotion></circle>
+              <circle class="packet" r="6"><animateMotion dur="3.2s" repeatCount="indefinite" begin="0.6s"><mpath href="#l-c" /></animateMotion></circle>
+              <circle class="packet" r="6"><animateMotion dur="1.6s" repeatCount="indefinite" begin="0.3s"><mpath href="#l-d" /></animateMotion></circle>
+            </g>
+            <g class="only-split">
+              <circle class="packet packet--amber" r="6"><animateMotion dur="1.8s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;0.5;1" calcMode="linear"><mpath href="#l-b" /></animateMotion></circle>
+              <circle class="packet packet--amber" r="6"><animateMotion dur="1.8s" repeatCount="indefinite" begin="0.6s" keyPoints="0;1;0" keyTimes="0;0.5;1" calcMode="linear"><mpath href="#l-c" /></animateMotion></circle>
+              <circle class="packet packet--amber" r="6"><animateMotion dur="1.8s" repeatCount="indefinite" begin="1.2s" keyPoints="0;1;0" keyTimes="0;0.5;1" calcMode="linear"><mpath href="#l-d" /></animateMotion></circle>
+            </g>
+          </svg>
+          <p class="meshmap__caption" data-mesh-caption>Each phone holds the whole model; a free phone takes the next request. Requests went 9, 8, 4 and 3 times to phones D, A, B and C, about in order of their speed.</p>
+        </div>
+        <div class="facts glass" data-reveal>
+          <h3>What the mesh measured</h3>
+          <dl>
+            <div><dt>Shared queue, 1.5B, four phones</dt><dd>24.2–25.7 tok/s</dd></div>
+            <div><dt>One phone alone, same run</dt><dd>7.9 tok/s</dd></div>
+            <div><dt>3B split, one phone → four</dt><dd>6.71 → 1.66 tok/s</dd></div>
+            <div><dt>Cost of each added phone in a split</dt><dd>57–256 ms/token</dd></div>
+            <div><dt>4 GB phone lending layers</dt><dd>533 MiB held</dd></div>
+            <div><dt>Lending phone leaves mid-answer</dt><dd>stream ends, ~20 s</dd></div>
+          </dl>
+          <p>Sharing a queue multiplies throughput almost in proportion to the phones' speeds. Splitting one model costs speed and pays only for models no single phone can hold.</p>
+          <p><a class="text-link" href="./paper/paper.html">Section VII of the paper</a> · <a class="text-link" href="https://huggingface.co/datasets/DavidSAkbulut/Mobile-llm-server-lighthouse">raw mesh runs</a></p>
+        </div>
+      </div>
+      <div class="mesh__security">
+        <article class="card glass" data-reveal>
+          <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" /><path d="M9 12l2 2 4-4" /></svg></div>
+          <h3>Signed and encrypted</h3>
+          <p>Every call between phones carries an HMAC under the mesh key and travels over TLS. Each phone's certificate fingerprint is part of the status it signs.</p>
+        </article>
+        <article class="card glass" data-reveal>
+          <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M7 9h10M7 13h6" /></svg></div>
+          <h3>A planner for small phones</h3>
+          <p>Each lending phone gets at most its free memory less 700&nbsp;MB; the roomiest goes last and takes the output layer. A lending phone first frees its own model.</p>
+        </article>
+        <article class="card glass" data-reveal>
+          <div class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3" /><path d="M18 3v4h-4M6 21v-4h4" /></svg></div>
+          <h3>In the next release</h3>
+          <p>The mesh is on the main branch and ships with the next APK; version 1.5.1 runs on one phone. Build from source to try it today.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section container" id="api" aria-labelledby="api-head">
+      <div class="section-intro" data-reveal>
+        <p class="eyebrow">Drop-in local endpoint</p>
+        <h2 class="section-head" id="api-head">Every screen on the Wi‑Fi can ask it.</h2>
         <p class="section-lede">Open <span class="mono">lighthouse.local:8080</span> in any browser for the chat, or point your tools at the API.</p>
-        <pre class="code glass" aria-label="Example request to the phone"><code>curl http://lighthouse.local:8080/v1/chat/completions \
+      </div>
+      <div class="api__grid">
+        <div class="terminal glass" data-reveal>
+          <div class="terminal__bar"><i></i><i></i><i></i><span>laptop → phone</span><button class="terminal__copy" type="button" data-copy="curl">Copy</button></div>
+          <pre id="curl"><code>curl http://lighthouse.local:8080/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model": "qwen2.5-0.5b-instruct-q4_0",
+  -d '{"model": "qwen2.5-1.5b-instruct-q4_0",
        "messages": [{"role": "user",
                      "content": "Hello from the laptop"}]}'</code></pre>
-        <ul class="endpoints">
-          <li><span class="mono">/v1/chat/completions</span></li>
-          <li><span class="mono">/v1/completions</span></li>
-          <li><span class="mono">/v1/embeddings</span></li>
-          <li><span class="mono">/v1/models</span></li>
-        </ul>
+          <ul class="endpoints">
+            <li>/v1/chat/completions</li><li>/v1/completions</li><li>/v1/embeddings</li><li>/v1/models</li>
+          </ul>
+        </div>
+        <figure class="shot glass" data-reveal>
+          <img src="./media/webgui.webp" alt="The Lighthouse WebGUI in a desktop browser, answering from the phone" width="1440" height="900" loading="lazy" />
+          <figcaption>The WebGUI, served by the phone, in a laptop's browser.</figcaption>
+        </figure>
       </div>
-      <figure class="network__shot glass">
-        <img src="./media/webgui.webp" alt="The Lighthouse WebGUI in a desktop browser, answering from the phone" width="1440" height="900" loading="lazy" />
-        <figcaption>The WebGUI, served by the phone, in a laptop’s browser.</figcaption>
-      </figure>
+      <div class="api__cards">
+        <article class="card glass" data-reveal><h3>Stays in the room</h3><p>Prompts, files and the chat cache never leave the phone. No account, no telemetry.</p></article>
+        <article class="card glass" data-reveal><h3>GGUF models</h3><p>A catalog of small models checked on phones (Qwen, Llama, Gemma, SmolLM), a search of the Hugging Face hub, or your own file.</p></article>
+        <article class="card glass" data-reveal><h3>Found by name</h3><p>The phone announces itself as <span class="mono">lighthouse.local</span>; the Server tab also shows its addresses and a QR code.</p></article>
+      </div>
     </section>
 
     <section class="atlas container" id="atlas" aria-labelledby="atlas-head">
-      <div class="atlas__copy">
-        <h2 class="atlas__head" id="atlas-head">European privacy, kept in the room.</h2>
-        <p class="atlas__lede">Lighthouse answers on your own Wi‑Fi. No account, no cloud, no transfer abroad: prompts and files stay on the phone, from Reykjavík to Ankara.</p>
+      <div class="atlas__copy" data-reveal>
+        <p class="eyebrow">Privacy</p>
+        <h2 class="section-head" id="atlas-head">European privacy, kept in the room.</h2>
+        <p class="section-lede">Lighthouse answers on your own Wi‑Fi. No account, no cloud, no transfer abroad: prompts and files stay on the phone, from Reykjavík to Ankara.</p>
       </div>
       <div class="atlas__plate" data-atlas>
         <div class="atlas__map">
@@ -193,51 +386,43 @@
       </div>
     </section>
 
-    <section class="mesh" id="mesh" aria-labelledby="mesh-head">
-      <div class="container mesh__inner">
-        <figure class="mesh__film glass">
-          <img src="./media/rack.webp" alt="Concept of the goal: a server cabinet with trays of phones, each serving models, wired to one network" width="864" height="1152" loading="lazy" />
+    <section class="section container" id="road" aria-labelledby="road-head">
+      <div class="road">
+        <figure class="road__film glass" data-reveal>
+          <img src="./media/rack.webp" alt="Concept of the goal: a server cabinet with trays of phones, wired to one network" width="864" height="1152" loading="lazy" />
           <figcaption>The goal, as a concept render.</figcaption>
         </figure>
-        <div class="mesh__copy">
-          <h2 id="mesh-head" class="section-head">One phone today. A full rack as the goal.</h2>
+        <div data-reveal>
+          <p class="eyebrow">Roadmap</p>
+          <h2 class="section-head" id="road-head">One phone, then a mesh, then a rack.</h2>
           <p class="section-lede">Each stage ships only when measurements show more phones help.</p>
           <ol class="stages">
-            <li class="stage">
-              <h3 class="stage__name">v2.0 Mesh</h3>
-              <p>Phones find each other and share the work: side by side, split by layers, or one drafting for another.</p>
-            </li>
-            <li class="stage">
-              <h3 class="stage__name">v3.0 Agent</h3>
-              <p>Searches your documents, summarizes files, drafts text.</p>
-            </li>
-            <li class="stage">
-              <h3 class="stage__name">v4.0 Voice</h3>
-              <p>Speak and hear the answer, in many languages, on the phones themselves.</p>
-            </li>
-            <li class="stage stage--goal">
-              <h3 class="stage__name">The rack</h3>
-              <p>The goal: phones in server trays, one cabinet. Capacity grows by sliding in another tray.</p>
-            </li>
+            <li class="stage glass stage--now"><p class="stage__name">v2.0 Mesh<span class="stage__state">built, measured</span></p><p>Phones share one queue or split a model by layers, signed and over TLS. Next: a model no single phone can hold.</p></li>
+            <li class="stage glass"><p class="stage__name">v3.0 Agent<span class="stage__state">planned</span></p><p>Searches your documents, summarizes files, drafts text.</p></li>
+            <li class="stage glass"><p class="stage__name">v4.0 Voice<span class="stage__state">planned</span></p><p>Speak and hear the answer, in many languages, on the phones themselves.</p></li>
+            <li class="stage glass"><p class="stage__name">The rack<span class="stage__state">goal</span></p><p>Phones in server trays, one cabinet. Capacity grows by sliding in another tray.</p></li>
           </ol>
         </div>
       </div>
     </section>
 
-    <section class="paper container" id="paper" aria-labelledby="paper-head">
-      <div class="paper__copy">
-        <h2 id="paper-head" class="paper__title">Commodity Smartphones as LLM Inference Nodes</h2>
-        <p class="section-lede">Measurements on four ARM64 phones, a first Wi‑Fi mesh and a comparison with discrete GPUs.</p>
-        <div class="paper__actions">
-          <a class="button button--primary" href="./paper/lighthouse-paper.pdf">Read the paper</a>
-          <a class="button button--glass" href="./paper/paper.html">Open the web version</a>
-          <a class="button button--glass" href="https://huggingface.co/datasets/DavidSAkbulut/Mobile-llm-server-lighthouse">Data on Hugging Face</a>
+    <section class="section container" id="paper" aria-labelledby="paper-head">
+      <div class="paper glass" data-reveal>
+        <div>
+          <p class="eyebrow">Paper · open data</p>
+          <h2 class="paper__title" id="paper-head">Commodity Smartphones as LLM Inference Nodes</h2>
+          <p class="section-lede">Measurements on four ARM64 phones, a first Wi‑Fi mesh and a comparison with discrete GPUs.</p>
+          <div class="paper__actions">
+            <a class="button button--primary" href="./paper/lighthouse-paper.pdf">Read the paper</a>
+            <a class="button button--glass" href="./paper/paper.html">Web version</a>
+            <a class="button button--glass" href="https://huggingface.co/datasets/DavidSAkbulut/Mobile-llm-server-lighthouse">Data on Hugging Face</a>
+          </div>
         </div>
+        <figure class="paper__figure">
+          <img src="./paper/figures/fig_mesh.svg" alt="Diagram from the paper: an entry phone, queue sharing and a layer split" width="1005" height="746" loading="lazy" />
+          <figcaption>Fig. 9 of the paper: the mesh as built.</figcaption>
+        </figure>
       </div>
-      <figure class="paper__figure glass">
-        <img src="./paper/figures/fig_mesh.svg" alt="Diagram from the paper: phones joined into a mesh behind one entry phone" width="1005" height="746" loading="lazy" />
-        <figcaption>Figure from the paper: the mesh of phones as built.</figcaption>
-      </figure>
     </section>
 
     <section class="download" id="download" aria-labelledby="download-head">
@@ -246,12 +431,12 @@
         <source src="./media/horizon.mp4" type="video/mp4" />
       </video>
       <div class="download__veil" aria-hidden="true"></div>
-      <div class="container download__inner">
+      <div class="container">
         <div class="download__panel glass">
           <h2 id="download-head" class="section-head">Start with the phone in your drawer</h2>
           <p class="section-lede">Android 9 or newer, 64-bit ARM. Free and open source under the MIT licence.</p>
           <a class="button button--primary button--large" href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.1/Lighthouse-v1.5.1-arm64.apk">Download Lighthouse 1.5.1</a>
-          <p class="download__meta">Lighthouse-v1.5.1-arm64.apk, 13.2 MB. <a class="text-link" href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases">All releases</a></p>
+          <p class="download__meta">Lighthouse-v1.5.1-arm64.apk, 13.9 MB · <a class="text-link" href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases">All releases</a></p>
         </div>
       </div>
     </section>
@@ -260,38 +445,22 @@
   <footer class="footer">
     <div class="container footer__inner">
       <div class="footer__brand">
-        <img src="./media/emblem.jpg" alt="" width="56" height="56" />
-        <p class="wordmark wordmark--large">Lighthouse</p>
+        <img src="./media/emblem.jpg" alt="" width="48" height="48" />
+        <p class="wordmark">Lighthouse</p>
       </div>
       <ul class="footer__links">
         <li><a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse">GitHub</a></li>
         <li><a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases">Releases</a></li>
         <li><a href="./paper/lighthouse-paper.pdf">Paper</a></li>
+        <li><a href="https://huggingface.co/datasets/DavidSAkbulut/Mobile-llm-server-lighthouse">Hugging Face</a></li>
         <li><a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/blob/master/LICENSE">MIT licence</a></li>
       </ul>
-      <p class="footer__credits">Made by DavidSAkbulut. Inference by llama.cpp. Type: Gloock, Hanken Grotesk and JetBrains Mono, under the SIL Open Font License. Films from <a class="text-link" href="https://www.pexels.com/">Pexels</a>, under the Pexels License.</p>
+      <p class="footer__credits">Made by DavidSAkbulut. Inference by llama.cpp. Type: Gloock, Hanken Grotesk and JetBrains Mono under the SIL Open Font License, served from this site. Films from <a class="text-link" href="https://www.pexels.com/">Pexels</a>, under the Pexels License. This page loads nothing from other servers.</p>
     </div>
   </footer>
 
   <script src="./media/europe.js" defer></script>
   <script src="./atlas.js" defer></script>
-  <script>
-    // Without scroll-driven animation support, layers and figures fade in once; with it, CSS scrubs them.
-    if (!CSS.supports('animation-timeline: view()') && 'IntersectionObserver' in window) {
-      const io = new IntersectionObserver((entries) => entries.forEach((e) => {
-        if (e.isIntersecting) { e.target.classList.add('is-seen'); io.unobserve(e.target); }
-      }), { rootMargin: '0px 0px -15%' });
-      document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
-    }
-    // Films off screen pause, to spare the visitor's battery.
-    const films = document.querySelectorAll('video');
-    if ('IntersectionObserver' in window) {
-      const vo = new IntersectionObserver((entries) => entries.forEach((e) => {
-        if (e.isIntersecting) { e.target.play().catch(() => {}); } else { e.target.pause(); }
-      }), { threshold: 0.05 });
-      films.forEach((v) => vo.observe(v));
-    }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) films.forEach((v) => { v.removeAttribute('autoplay'); v.pause(); });
-  </script>
+  <script src="./site.js" defer></script>
 </body>
 </html>
