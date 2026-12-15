@@ -70,6 +70,7 @@ fun ModelsScreen(
         }
 
         item { GpuCard(state.gpu, actions) }
+        item { DraftCard(state.draft, actions) }
         item { ContextCard(state.context, actions) }
 
         state.message?.let { msg ->
@@ -184,6 +185,30 @@ private fun GpuCard(gpu: GpuUi, actions: ModelsActions) {
             )
         } else if (available) {
             Muted("Uses Vulkan. If replies get slower or garbled on this phone, turn it off: some phone GPU drivers do better on the CPU.")
+        }
+    }
+}
+
+@Composable
+private fun DraftCard(draft: DraftUi, actions: ModelsActions) {
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Faster answers with a draft model", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Muted(
+                    "A much smaller installed model of the same family (at most a quarter of the size, for example " +
+                        "Qwen2.5 0.5B for Qwen2.5 3B) guesses a few words ahead and the loaded model checks them at " +
+                        "once. Same answers, often faster; uses the smaller model's memory too. CPU only."
+                )
+            }
+            Switch(
+                checked = draft.enabled,
+                onCheckedChange = actions::setDraftEnabled,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.Black,
+                    checkedTrackColor = LighthouseColors.Accent,
+                ),
+            )
         }
     }
 }
@@ -412,6 +437,7 @@ private fun ModelsScreenPreview() {
                 override fun requestUnload(id: String) {}
                 override fun requestDelete(id: String) {}
                 override fun setGpuEnabled(enabled: Boolean) {}
+                override fun setDraftEnabled(enabled: Boolean) {}
                 override fun setContextLength(tokens: Int) {}
                 override fun dismissMessage() {}
                 override fun searchHub(query: String) {}

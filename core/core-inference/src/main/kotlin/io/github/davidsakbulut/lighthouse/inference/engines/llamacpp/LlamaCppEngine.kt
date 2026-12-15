@@ -32,6 +32,8 @@ class LlamaCppEngine : InferenceEngine {
     override val engineId: String = "llama_cpp"
 
     @Volatile private var modelHandle: Long = 0L
+    /** The draft model beside the main one (speculative decoding); 0 when none fits. */
+    @Volatile private var draftHandle: Long = 0L
     @Volatile private var loadedConfig: ModelLoadConfig? = null
     /** Read once at load: status polls must never wait on the model lock during a long load. */
     @Volatile private var loadedBytes: Long = 0L
@@ -69,11 +71,12 @@ class LlamaCppEngine : InferenceEngine {
             modelHandle = handle
             loadedBytes = LlamaCppJni.nativeModelMemoryBytes(handle)
             val gpuLayers = LlamaCppJni.nativeModelGpuLayers(handle)
+            val draftPath = if (gpuLayers == 0) loadDraftLocked(handle, config) else null
             loadedAccelerator = when {
                 gpuLayers > 0 -> "GPU (${gpus.firstOrNull()?.name ?: "Vulkan"}, $gpuLayers layers)"
                 config.gpuLayers != 0 && LlamaCppJni.nativeGpuFailed() -> "CPU (the GPU could not start on this device)"
                 else -> cpuLabel(LlamaCppJni.nativeCpuFeatures())
-            }
+            } + (draftPath?.let { ", draft ${java.io.File(it).nameWithoutExtension}" } ?: "")
             loadedConfig = config
             contextTokens = config.contextLength
         }
@@ -107,6 +110,7 @@ class LlamaCppEngine : InferenceEngine {
             try {
                 LlamaCppJni.nativeGenerate(
                     modelHandle = handle,
+                    draftHandle = draftHandle,
                     requestId = request.requestId,
                     roles = messages.map { it.first }.toTypedArray(),
                     contents = messages.map { it.second }.toTypedArray(),
@@ -216,7 +220,20 @@ class LlamaCppEngine : InferenceEngine {
         activeRequests.toList().forEach { LlamaCppJni.nativeCancel(it) }
     }
 
+    /** Loads the first candidate of the main model's family as its draft; returns its path. */
+    private fun loadDraftLocked(handle: Long, config: ModelLoadConfig): String? {
+        val path = config.draftCandidates.firstOrNull { LlamaCppJni.nativeDraftCompatible(handle, it) } ?: return null
+        val draft = LlamaCppJni.nativeLoadModel(path, config.contextLength, gpuLayers = 0, threads = config.threads)
+        if (draft == 0L) return null
+        draftHandle = draft
+        loadedBytes += LlamaCppJni.nativeModelMemoryBytes(draft)
+        return path
+    }
+
     private fun releaseHandleLocked() {
+        val draft = draftHandle
+        draftHandle = 0L
+        if (draft != 0L) LlamaCppJni.nativeUnloadModel(draft)
         val handle = modelHandle
         modelHandle = 0L
         loadedConfig = null

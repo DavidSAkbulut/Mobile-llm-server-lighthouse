@@ -7,6 +7,7 @@ import android.os.StatFs
 import android.provider.OpenableColumns
 import android.util.Log
 import io.github.davidsakbulut.lighthouse.feature.models.ContextUi
+import io.github.davidsakbulut.lighthouse.feature.models.DraftUi
 import io.github.davidsakbulut.lighthouse.feature.models.GpuUi
 import io.github.davidsakbulut.lighthouse.feature.models.HubFile
 import io.github.davidsakbulut.lighthouse.feature.models.HubUi
@@ -75,6 +76,7 @@ class ModelManager(
     private val loadedId = MutableStateFlow<String?>(null)
     private val message = MutableStateFlow<String?>(null)
     private val gpu = MutableStateFlow(GpuUi(enabled = prefs.getBoolean(KEY_GPU, true)))
+    private val draft = MutableStateFlow(DraftUi(enabled = prefs.getBoolean(KEY_DRAFT, true)))
     @Volatile private var gpuDevices: List<Accelerator> = emptyList()
     private val gpuProbe = CompletableDeferred<Unit>()
 
@@ -115,6 +117,7 @@ class ModelManager(
             buildState(files, transfers, loading, loaded, msg)
         }.combine(gpu) { s, g -> s.copy(gpu = g) }
             .combine(ctx) { s, c -> s.copy(context = c) }
+            .combine(draft) { s, d -> s.copy(draft = d) }
             .combine(hub) { s, h -> s.copy(hub = h.copy(files = h.files.map { f -> withStatus(f, s) })) }
             .stateIn(scope, SharingStarted.Eagerly, ModelsUiState())
 
@@ -200,6 +203,14 @@ class ModelManager(
         gpu.update { it.copy(enabled = enabled) }
         val loaded = loadedId.value ?: return
         // Offloading is decided at load time, so reload the current model with the new setting.
+        scope.launch { doLoad(loaded, force = true).onFailure { message.value = it.message } }
+    }
+
+    override fun setDraftEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DRAFT, enabled).apply()
+        draft.update { it.copy(enabled = enabled) }
+        val loaded = loadedId.value ?: return
+        // The draft is loaded beside the model, so reload it with the new setting.
         scope.launch { doLoad(loaded, force = true).onFailure { message.value = it.message } }
     }
 
@@ -351,7 +362,7 @@ class ModelManager(
             context.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
         }
         // llama.cpp memory-maps the weights; above ~60% of RAM the system kills the app instead.
-        if (file.length() > memory.totalMem * 0.6) {
+        if (file.length() > memory.totalMem * MAX_RAM_SHARE) {
             return Result.failure(
                 IllegalStateException("${file.name} (${gb(file.length())}) is too large for this phone's ${gb(memory.totalMem)} RAM.")
             )
@@ -369,6 +380,11 @@ class ModelManager(
                     contextLength = contextLength,
                     gpuLayers = if (onGpu) -1 else 0,
                     threads = threadCount(),
+                    draftCandidates = if (draft.value.enabled && !onGpu) {
+                        draftCandidates(file, files.value, memory.totalMem).map { it.absolutePath }
+                    } else {
+                        emptyList()
+                    },
                 )
             )
             if (onGpu) prefs.edit().putBoolean(KEY_GPU_LOAD_PENDING, false).apply()
@@ -565,6 +581,7 @@ class ModelManager(
         const val TAG = "ModelManager"
         const val KEY_LAST_LOADED = "last_loaded"
         const val KEY_GPU = "gpu_enabled"
+        const val KEY_DRAFT = "draft_enabled"
         const val KEY_GPU_LOAD_PENDING = "gpu_load_pending"
         const val KEY_CONTEXT = "context_tokens"
         const val SPACE_MARGIN = 200L * 1024 * 1024

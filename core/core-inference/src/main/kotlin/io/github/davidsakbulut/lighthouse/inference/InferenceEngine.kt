@@ -52,6 +52,11 @@ data class ModelLoadConfig(
     /** 0 = CPU only, negative = all layers on the GPU when one is available. */
     val gpuLayers: Int = 0,
     val threads: Int = -1,
+    /**
+     * Smaller model files that may serve as a draft (speculative decoding), best first. The engine
+     * uses the first one of the same family, and only while the model runs on the CPU.
+     */
+    val draftCandidates: List<String> = emptyList(),
 )
 
 sealed interface ModelLoadResult {

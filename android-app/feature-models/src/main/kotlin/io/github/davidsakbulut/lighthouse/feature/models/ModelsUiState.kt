@@ -7,6 +7,7 @@ data class ModelsUiState(
     val catalog: List<ModelItem> = emptyList(),
     val freeBytes: Long = 0,
     val gpu: GpuUi = GpuUi(),
+    val draft: DraftUi = DraftUi(),
     val context: ContextUi = ContextUi(),
     /** Hugging Face search. */
     val hub: HubUi = HubUi(),
@@ -65,6 +66,12 @@ data class GpuUi(
     val loadedOn: String? = null,
 )
 
+/** Speculative decoding: a smaller model of the same family guesses tokens for the loaded one. */
+data class DraftUi(
+    /** The user's choice; a draft is used only when a suitable one is installed. */
+    val enabled: Boolean = true,
+)
+
 /** Context window: how many tokens (prompt + reply) one request may use. */
 data class ContextUi(
     /** The user's choice in tokens; 0 = automatic (from the phone's RAM). */
@@ -108,6 +115,7 @@ interface ModelsActions {
     fun requestUnload(id: String)
     fun requestDelete(id: String)
     fun setGpuEnabled(enabled: Boolean)
+    fun setDraftEnabled(enabled: Boolean)
     /** Tokens per request; 0 = automatic. Values outside ContextUi.MIN..MAX are refused. */
     fun setContextLength(tokens: Int)
     fun dismissMessage()

@@ -15,9 +15,14 @@ internal object LlamaCppJni {
 
     external fun nativeUnloadModel(modelHandle: Long)
 
+    /** True when the model file at [draftPath] can guess tokens for the loaded model (same vocabulary). */
+    external fun nativeDraftCompatible(modelHandle: Long, draftPath: String): Boolean
+
     /** Blocks until generation finishes; exactly one of onDone / onError is called. */
     external fun nativeGenerate(
         modelHandle: Long,
+        /** A loaded model of the same family that guesses tokens ahead; 0 for none. */
+        draftHandle: Long,
         requestId: String,
         roles: Array<String>,
         contents: Array<String>,

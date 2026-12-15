@@ -19,6 +19,7 @@
 #endif
 
 #include "llama.h"
+#include "speculative.h"
 
 #define LOG_TAG "LlamaJNI"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -214,6 +215,42 @@ static size_t common_prefix(const std::vector<llama_token>& a, const std::vector
 static int32_t round_ctx(int64_t want, int32_t max_ctx) {
     int64_t rounded = (want + 1023) / 1024 * 1024;
     return (int32_t)(rounded < max_ctx ? rounded : max_ctx);
+}
+
+// The draft model's context for one request, holding the prompt (its cached start reused).
+// Empty when it cannot be set up: the request then runs without a draft.
+static lh_cached_ctx draft_context(lh_model* draft, int32_t n_ctx, int32_t n_batch, int32_t n_threads,
+                                   const std::vector<llama_token>& prompt, std::atomic<bool>& cancelled) {
+    lh_cached_ctx slot = take_cached(draft, n_ctx, n_batch);
+    if (!slot.ctx) {
+        llama_context_params cparams = llama_context_default_params();
+        cparams.n_ctx = (uint32_t)n_ctx;
+        cparams.n_batch = (uint32_t)n_batch;
+        cparams.n_ubatch = (uint32_t)n_batch;
+        slot.ctx = llama_init_from_model(draft->model, cparams);
+        if (!slot.ctx) return slot;
+        slot.n_ctx = n_ctx;
+        slot.n_batch = n_batch;
+    }
+    llama_set_n_threads(slot.ctx, n_threads, n_threads);
+    llama_memory_t mem = llama_get_memory(slot.ctx);
+    size_t reuse = common_prefix(slot.tokens, prompt);
+    if ((reuse > 0 && llama_memory_seq_pos_min(mem, 0) > 0) || !llama_memory_seq_rm(mem, -1, (llama_pos)reuse, -1)) {
+        llama_memory_clear(mem, true);
+        reuse = 0;
+    }
+    slot.tokens.assign(prompt.begin(), prompt.begin() + (std::ptrdiff_t)reuse);
+    for (size_t i = reuse; i < prompt.size() && !cancelled.load(); i += (size_t)n_batch) {
+        int32_t n = (int32_t)std::min(prompt.size() - i, (size_t)n_batch);
+        if (llama_decode(slot.ctx, llama_batch_get_one(const_cast<llama_token*>(prompt.data()) + i, n)) != 0) {
+            llama_memory_clear(mem, true);
+            slot.tokens.clear();
+            return_cached(draft, std::move(slot));
+            return lh_cached_ctx{};
+        }
+        slot.tokens.insert(slot.tokens.end(), prompt.begin() + (std::ptrdiff_t)i, prompt.begin() + (std::ptrdiff_t)i + n);
+    }
+    return slot;
 }
 
 // Context settings the GPU needs. Adreno's OpenCL compiler crashes (in its 64-bit integer
@@ -462,10 +499,30 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
 // Blocks the calling thread until generation ends. Tokens are delivered as UTF-8 bytes
 // through callback.onToken([B)Z; returning false stops generation. A non-null rawPrompt is used
 // as is (/v1/completions); otherwise roles/contents go through the model's chat template.
+// True when the model file at draftPath can guess tokens for modelHandle's model (same family
+// vocabulary). Reads only the file's vocabulary, so a wrong candidate costs no full load.
+JNIEXPORT jboolean JNICALL
+Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeDraftCompatible(
+        JNIEnv* env, jobject, jlong modelHandle, jstring draftPath) {
+    lh_model* m = as_model(modelHandle);
+    if (!m) return JNI_FALSE;
+    std::string path = jstring_to_std(env, draftPath);
+    static ggml_backend_dev_t no_devices[] = { nullptr };
+    llama_model_params mparams = llama_model_default_params();
+    mparams.vocab_only = true;
+    mparams.n_gpu_layers = 0;
+    mparams.devices = no_devices;
+    llama_model* draft = llama_model_load_from_file(path.c_str(), mparams);
+    if (!draft) return JNI_FALSE;
+    bool ok = lh_vocab_compatible(m->model, draft);
+    llama_model_free(draft);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL
 Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_nativeGenerate(
         JNIEnv* env, jobject,
-        jlong modelHandle, jstring requestId,
+        jlong modelHandle, jlong draftHandle, jstring requestId,
         jobjectArray roles, jobjectArray contents, jstring rawPrompt,
         jint contextLength, jint threads,
         jfloat temperature, jfloat topP, jint maxTokens,
@@ -608,38 +665,71 @@ Java_io_github_davidsakbulut_lighthouse_inference_engines_llamacpp_LlamaCppJni_n
         ok = false;
     }
 
-    while (ok && n_generated < maxTokens && n_prompt + n_generated < n_ctx && !cancelled.load()) {
-        llama_token token = llama_sampler_sample(sampler, ctx, -1);
-        if (llama_vocab_is_eog(vocab, token)) break;
-
+    // Hands one answer token to the callback; false once the client stops listening.
+    auto emit = [&](llama_token token) -> bool {
         char piece[256];
         int len = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
         if (len > 0) pending.append(piece, len);
-
         size_t ready = complete_utf8_prefix(pending);
-        if (ready > 0) {
-            jbyteArray bytes = env->NewByteArray((jsize)ready);
-            env->SetByteArrayRegion(bytes, 0, (jsize)ready, reinterpret_cast<const jbyte*>(pending.data()));
-            jboolean keepGoing = env->CallBooleanMethod(callback, onToken, bytes);
-            env->DeleteLocalRef(bytes);
-            pending.erase(0, ready);
-            if (!keepGoing) break;
-        }
+        if (ready == 0) return true;
+        jbyteArray bytes = env->NewByteArray((jsize)ready);
+        env->SetByteArrayRegion(bytes, 0, (jsize)ready, reinterpret_cast<const jbyte*>(pending.data()));
+        jboolean keepGoing = env->CallBooleanMethod(callback, onToken, bytes);
+        env->DeleteLocalRef(bytes);
+        pending.erase(0, ready);
+        return keepGoing;
+    };
 
-        ++n_generated;
-        if (llama_decode(ctx, llama_batch_get_one(&token, 1)) != 0) {
+    lh_model* draft = as_model(draftHandle);
+    lh_cached_ctx dslot;
+    lh_spec_stats spec;
+    // The draft runs on the CPU beside a main model on the CPU; with the main model on the GPU
+    // its guesses would not pay off.
+    if (ok && draft && handle->gpu_layers == 0) dslot = draft_context(draft, n_ctx, n_batch, n_threads, tokens, cancelled);
+
+    if (ok && dslot.ctx) {
+        llama_set_abort_callback(dslot.ctx, abort_cb, &cancelled);
+        lh_spec_params sp;
+        // Test switches, set with adb shell setprop like the OpenCL ones above.
+        sp.max_guesses = prop_int("debug.lighthouse.spec_max", sp.max_guesses, 0, 16);
+        sp.min_guess_prob = (float)prop_int("debug.lighthouse.spec_pmin", (int32_t)(sp.min_guess_prob * 100), 0, 100) / 100.0f;
+        if (!lh_generate_speculative(ctx, slot.tokens, dslot.ctx, dslot.tokens, sampler, vocab,
+                                     maxTokens, n_ctx, n_batch, sp, cancelled, emit, spec)) {
             if (!cancelled.load()) fail("llama_decode failed during generation");
             ok = false;
-            break;
         }
-        slot.tokens.push_back(token);
+        n_generated = spec.generated;
+        llama_set_abort_callback(dslot.ctx, nullptr, nullptr);
+    } else {
+        while (ok && n_generated < maxTokens && n_prompt + n_generated < n_ctx && !cancelled.load()) {
+            llama_token token = llama_sampler_sample(sampler, ctx, -1);
+            if (llama_vocab_is_eog(vocab, token)) break;
+            bool keepGoing = emit(token);
+            if (!keepGoing) break;
+            ++n_generated;
+            if (llama_decode(ctx, llama_batch_get_one(&token, 1)) != 0) {
+                if (!cancelled.load()) fail("llama_decode failed during generation");
+                ok = false;
+                break;
+            }
+            slot.tokens.push_back(token);
+        }
+    }
+    if (dslot.ctx) {
+        if (!ok) { llama_memory_clear(llama_get_memory(dslot.ctx), true); dslot.tokens.clear(); }
+        return_cached(draft, std::move(dslot));
     }
 
     const auto t_end = std::chrono::steady_clock::now();
     auto ms = [](auto a, auto b) { return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count(); };
-    LOGI("timing: %s slice %d pause %d ms | prompt %d tok (%zu cached) in %lld ms | gen %d tok in %lld ms",
+    LOGI("timing: %s slice %d pause %d ms | prompt %d tok (%zu cached) in %lld ms | gen %d tok in %lld ms | draft %d/%d kept",
          on_opencl ? "opencl" : (handle && handle->gpu_layers > 0 ? "gpu" : "cpu"), n_batch, pause_ms,
-         n_prompt, reuse, ms(t_start, t_prompt), n_generated, ms(t_prompt, t_end));
+         n_prompt, reuse, ms(t_start, t_prompt), n_generated, ms(t_prompt, t_end), spec.accepted, spec.drafted);
+    if (spec.rounds > 0) {
+        LOGI("draft: %d rounds | guessing %lld ms | checking %lld ms (%lld ms a round)",
+             spec.rounds, (long long)(spec.draft_us / 1000), (long long)(spec.check_us / 1000),
+             (long long)(spec.check_us / 1000 / spec.rounds));
+    }
 
     llama_sampler_free(sampler);
     // The abort flag lives on this stack frame: unhook it before the context outlives it.
