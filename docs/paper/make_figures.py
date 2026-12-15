@@ -16,7 +16,7 @@ OUT = HERE / "figures"
 DATA = json.loads((HERE / "data.json").read_text(encoding="utf-8"))
 
 # Validated categorical slots 1-3 (light surface) and text inks.
-BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
 TEXT, MUTED, GRID = "#191919", "#666666", "#e3e3e3"
 COLUMN_IN = 3.45  # one IEEE column
 FULL_IN = COLUMN_IN
@@ -174,33 +174,53 @@ def fig_speculative():
 
 
 def fig_nodes():
-    """Answer speed of the two phones, mean and standard deviation over five runs."""
+    """Answer speed of the four phones, mean and standard deviation over five runs."""
     rows = [r for r in DATA["repeated"]["rows"] if r["model"] in ("0.5B Q4_0", "1.5B Q4_0", "3B Q4_0")]
     names = [r["model"].replace(" Q4_0", "") for r in rows]
-    fig, ax = plt.subplots(figsize=(COLUMN_IN, 1.75))
-    x = range(len(rows))
-    w = 0.36
-    for off, key, color, label in ((-w / 2 - 0.01, "phone_a", BLUE, "Phone A (Snapdragon 7s Gen 2, 12 GB)"),
-                                   (w / 2 + 0.01, "phone_b", ORANGE, "Phone B (Snapdragon 750G, 6 GB)")):
-        mean = [r[key]["gen_tps"][0] for r in rows]
-        sd = [r[key]["gen_tps"][1] for r in rows]
-        bars = ax.bar([i + off for i in x], mean, w, color=color, label=label,
-                      yerr=sd, error_kw=dict(ecolor=TEXT, elinewidth=0.6, capsize=1.5, capthick=0.6))
-        for b, m, s in zip(bars, mean, sd):
-            ax.annotate(f"{m:.1f}", (b.get_x() + b.get_width() / 2, m + s), xytext=(0, 1.5),
-                        textcoords="offset points", ha="center", va="bottom", fontsize=6.5)
-    ax.set_xticks(list(x), [f"Qwen2.5 {n}" for n in names])
+    fig, ax = plt.subplots(figsize=(COLUMN_IN, 1.9))
+    w = 0.2
+    phones = (("phone_a", BLUE, "A (7s Gen 2, 12 GB)"), ("phone_b", ORANGE, "B (750G, 6 GB)"),
+              ("phone_c", AQUA, "C (Exynos 9611, 4 GB)"), ("phone_d", YELLOW, "D (865, 6 GB)"))
+    for k, (key, color, label) in enumerate(phones):
+        off = (k - 1.5) * (w + 0.01)
+        xs = [i + off for i, r in enumerate(rows) if r.get(key)]
+        mean = [r[key]["gen_tps"][0] for r in rows if r.get(key)]
+        sd = [r[key]["gen_tps"][1] for r in rows if r.get(key)]
+        bars = ax.bar(xs, mean, w, color=color, label=label,
+                      yerr=sd, error_kw=dict(ecolor=TEXT, elinewidth=0.6, capsize=1.2, capthick=0.6))
+        for b, m, e in zip(bars, mean, sd):
+            ax.annotate(f"{m:.1f}", (b.get_x() + b.get_width() / 2, m + e), xytext=(0, 1.2),
+                        textcoords="offset points", ha="center", va="bottom", fontsize=5.8)
+    ax.set_xticks(range(len(rows)), [f"Qwen2.5 {n}" for n in names])
     ax.set_ylabel("Answer speed (tokens/s)")
-    ax.set_ylim(0, 33)
-    ax.legend(loc="upper right")
+    ax.set_ylim(0, 30)
+    ax.legend(loc="upper right", ncol=2, fontsize=6.3, columnspacing=1.0, handlelength=1.2)
     save(fig, "fig_nodes")
 
 
+def fig_split():
+    """Measured cost of splitting a 3B model by layers across phones (llama.cpp RPC over Wi-Fi)."""
+    rows = DATA["mesh"]["split_3b_cli"]
+    names = [r["phones"] for r in rows]
+    vals = [r["tps"] for r in rows]
+    fig, ax = plt.subplots(figsize=(COLUMN_IN, 1.45))
+    bars = ax.barh(names, vals, height=0.6, color=[BLUE] + [ORANGE] * (len(rows) - 1))
+    for b, v in zip(bars, vals):
+        ax.annotate(f"{v:.2f}", (v, b.get_y() + b.get_height() / 2), xytext=(2, 0),
+                    textcoords="offset points", va="center", fontsize=6.5)
+    ax.invert_yaxis()
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", visible=True)
+    ax.set_xlim(0, 7.8)
+    ax.set_xlabel("Qwen2.5 3B Q4_0 answer speed, one stream (tokens/s)", fontsize=6.5)
+    save(fig, "fig_split")
+
+
 def fig_compare():
-    """3B answer speed and model memory: two phones, a laptop GPU and a projected desktop GPU."""
+    """3B answer speed and model memory: four phones, a laptop GPU and a projected desktop GPU."""
     c = DATA["compare"]["rows"]
     names = [r["device"] for r in c]
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=(COLUMN_IN, 2.55), gridspec_kw=dict(hspace=0.75))
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(COLUMN_IN, 3.0), gridspec_kw=dict(hspace=0.6))
     for ax, key, label, fmt, scale in ((a1, "tok_s", "Qwen2.5 3B Q4_0 answer speed, one stream (tokens/s, log scale)",
                                         lambda v: f"{v:.1f}" if v < 100 else f"{v:.0f}", "log"),
                                        (a2, "model_gb", "Memory available for model weights (GB)",
@@ -274,35 +294,33 @@ def fig_architecture():
 
 
 def fig_mesh():
-    """Proposed mesh: a router phone, a replica pool and a pipeline group."""
+    """The mesh as built: an entry phone, queue sharing and a layer split."""
     fig = plt.figure(figsize=(COLUMN_IN, 2.55))
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.axis("off")
     ax.grid(False)
-    box(ax, 0.22, 0.80, 0.56, 0.17, "Router (any phone)",
-        ["OpenAI API; sends a chat to the node", "holding its prefix; 503 = try another"])
-    box(ax, 0.02, 0.05, 0.45, 0.58, "Replica pool", ["each phone holds the", "whole model (e.g. 3B);", "requests spread out,", "batched per phone"])
-    box(ax, 0.53, 0.05, 0.45, 0.58, "Pipeline group", ["model too big for one", "phone (e.g. 14B):", "layers 1-24 | 25-48,", "activations over Wi-Fi"],
+    box(ax, 0.17, 0.78, 0.66, 0.19, "Entry phone (any phone)",
+        ["OpenAI API; signed requests over TLS;", "sends a request to a free phone"])
+    box(ax, 0.02, 0.05, 0.45, 0.58, "Queue sharing", ["each phone holds the", "whole model (1.5B);", "a free phone takes", "the next request"])
+    box(ax, 0.53, 0.05, 0.45, 0.58, "Layer split", ["one model over phones:", "llama.cpp RPC through", "a TLS tunnel; roomiest", "lender takes the output"],
         fill="#fff6f0", edge=ORANGE)
-    for x in (0.06, 0.18, 0.30):
+    for x, t in ((0.06, "B"), (0.18, "C"), (0.30, "D")):
         ax.add_patch(plt.Rectangle((x, 0.09), 0.1, 0.13, facecolor="white", edgecolor=BLUE, linewidth=0.8))
-    for x in (0.60, 0.80):
+        ax.text(x + 0.05, 0.155, t, ha="center", va="center", fontsize=6.5, color=MUTED)
+    for x, t in ((0.60, "A: first"), (0.80, "C: last")):
         ax.add_patch(plt.Rectangle((x, 0.09), 0.13, 0.13, facecolor="white", edgecolor=ORANGE, linewidth=0.8))
-    for x in (0.06, 0.18, 0.30):
-        ax.text(x + 0.05, 0.155, "3B", ha="center", va="center", fontsize=6.5, color=MUTED)
-    ax.text(0.665, 0.155, "1-24", ha="center", va="center", fontsize=6.5, color=MUTED)
-    ax.text(0.865, 0.155, "25-48", ha="center", va="center", fontsize=6.5, color=MUTED)
+        ax.text(x + 0.065, 0.155, t, ha="center", va="center", fontsize=6.2, color=MUTED)
     arrow(ax, 0.735, 0.155, 0.795, 0.155)
-    arrow(ax, 0.40, 0.80, 0.25, 0.63)
-    arrow(ax, 0.60, 0.80, 0.75, 0.63)
+    arrow(ax, 0.40, 0.78, 0.25, 0.63)
+    arrow(ax, 0.60, 0.78, 0.75, 0.63)
     save(fig, "fig_mesh")
 
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     for f in (fig_architecture, fig_formats, fig_slices, fig_kernels, fig_prefix, fig_speculative, fig_mesh,
-              fig_nodes, fig_compare):
+              fig_nodes, fig_compare, fig_split):
         f()
     print("figures written to", OUT)

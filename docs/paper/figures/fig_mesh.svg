@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-15T23:23:14.847547</dc:date>
+    <dc:date>2026-12-15T23:58:51.728421</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -30,17 +30,17 @@ z
   </g>
   <g id="axes_1">
    <g id="patch_2">
-    <path d="M 57.5784 39.2616 
-L 193.7016 39.2616 
-Q 196.6824 39.2616 196.6824 37.0584 
-L 196.6824 8.0496 
-Q 196.6824 5.8464 193.7016 5.8464 
-L 57.5784 5.8464 
-Q 54.5976 5.8464 54.5976 8.0496 
-L 54.5976 37.0584 
-Q 54.5976 39.2616 57.5784 39.2616 
+    <path d="M 45.1584 42.9336 
+L 206.1216 42.9336 
+Q 209.1024 42.9336 209.1024 40.7304 
+L 209.1024 8.0496 
+Q 209.1024 5.8464 206.1216 5.8464 
+L 45.1584 5.8464 
+Q 42.1776 5.8464 42.1776 8.0496 
+L 42.1776 40.7304 
+Q 42.1776 42.9336 45.1584 42.9336 
 z
-" clip-path="url(#p058819020e)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#pae4d0988f5)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_3">
     <path d="M 7.8984 176.9616 
@@ -53,7 +53,7 @@ Q 4.9176 68.2704 4.9176 70.4736
 L 4.9176 174.7584 
 Q 4.9176 176.9616 7.8984 176.9616 
 z
-" clip-path="url(#p058819020e)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#pae4d0988f5)" style="fill: #f4f7fc; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_4">
     <path d="M 134.5824 176.9616 
@@ -66,7 +66,7 @@ Q 131.6016 68.2704 131.6016 70.4736
 L 131.6016 174.7584 
 Q 131.6016 176.9616 134.5824 176.9616 
 z
-" clip-path="url(#p058819020e)" style="fill: #fff6f0; stroke: #f47230; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#pae4d0988f5)" style="fill: #fff6f0; stroke: #f47230; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_5">
     <path d="M 16.344 168.516 
@@ -74,7 +74,7 @@ L 41.184 168.516
 L 41.184 144.648 
 L 16.344 144.648 
 z
-" clip-path="url(#p058819020e)" style="fill: #ffffff; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#pae4d0988f5)" style="fill: #ffffff; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_6">
     <path d="M 46.152 168.516 
@@ -82,7 +82,7 @@ L 70.992 168.516
 L 70.992 144.648 
 L 46.152 144.648 
 z
-" clip-path="url(#p058819020e)" style="fill: #ffffff; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#pae4d0988f5)" style="fill: #ffffff; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_7">
     <path d="M 75.96 168.516 
@@ -90,7 +90,7 @@ L 100.8 168.516
 L 100.8 144.648 
 L 75.96 144.648 
 z
-" clip-path="url(#p058819020e)" style="fill: #ffffff; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#pae4d0988f5)" style="fill: #ffffff; stroke: #257de0; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_8">
     <path d="M 150.48 168.516 
@@ -98,7 +98,7 @@ L 182.772 168.516
 L 182.772 144.648 
 L 150.48 144.648 
 z
-" clip-path="url(#p058819020e)" style="fill: #ffffff; stroke: #f47230; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#pae4d0988f5)" style="fill: #ffffff; stroke: #f47230; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="patch_9">
     <path d="M 200.16 168.516 
@@ -106,47 +106,47 @@ L 232.452 168.516
 L 232.452 144.648 
 L 200.16 144.648 
 z
-" clip-path="url(#p058819020e)" style="fill: #ffffff; stroke: #f47230; stroke-width: 0.8; stroke-linejoin: miter"/>
+" clip-path="url(#pae4d0988f5)" style="fill: #ffffff; stroke: #f47230; stroke-width: 0.8; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="125.64" y="14.993112" transform="rotate(-0 125.64 14.993112)">Router (any phone)</text>
+    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="125.64" y="14.993112" transform="rotate(-0 125.64 14.993112)">Entry phone (any phone)</text>
    </g>
    <g id="text_2">
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(76.627969 21.008637)">OpenAI API; sends a chat to the node</text>
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(79.037539 28.266497)">holding its prefix; 503 = try another</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(73.613594 21.008638)">OpenAI API; signed requests over TLS;</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(85.751328 28.278684)">sends a request to a free phone</text>
    </g>
    <g id="text_3">
-    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="62.298" y="77.421487" transform="rotate(-0 62.298 77.421487)">Replica pool</text>
+    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="62.298" y="77.421487" transform="rotate(-0 62.298 77.421487)">Queue sharing</text>
    </g>
    <g id="text_4">
     <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(34.951281 83.432637)">each phone holds the</text>
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(32.241594 90.690497)">whole model (e.g. 3B);</text>
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(36.574758 97.960544)">requests spread out,</text>
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(38.474484 105.218403)">batched per phone</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(35.309289 90.690497)">whole model (1.5B);</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(38.74718 97.948356)">a free phone takes</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(41.721437 105.206216)">the next request</text>
    </g>
    <g id="text_5">
-    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="188.982" y="77.421487" transform="rotate(-0 188.982 77.421487)">Pipeline group</text>
+    <text style="font-weight: 700; font-size: 7px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #191919" x="188.982" y="77.421487" transform="rotate(-0 188.982 77.421487)">Layer split</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(160.82075 83.432637)">model too big for one</text>
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(166.23657 90.702684)">phone (e.g. 14B):</text>
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(163.781805 97.972731)">layers 1-24 | 25-48,</text>
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(159.926492 105.242778)">activations over Wi-Fi</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(157.842938 83.432637)">one model over phones:</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(158.379695 90.690497)">llama.cpp RPC through</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(158.981453 97.960544)">a TLS tunnel; roomiest</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; fill: #666666" transform="translate(159.469461 105.218403)">lender takes the output</text>
    </g>
    <g id="text_7">
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #666666" x="28.764" y="158.143523" transform="rotate(-0 28.764 158.143523)">3B</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #666666" x="28.764" y="158.143523" transform="rotate(-0 28.764 158.143523)">B</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #666666" x="58.572" y="158.143523" transform="rotate(-0 58.572 158.143523)">3B</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #666666" x="58.572" y="158.143523" transform="rotate(-0 58.572 158.143523)">C</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #666666" x="88.38" y="158.143523" transform="rotate(-0 88.38 158.143523)">3B</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #666666" x="88.38" y="158.143523" transform="rotate(-0 88.38 158.143523)">D</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #666666" x="166.626" y="158.143523" transform="rotate(-0 166.626 158.143523)">1-24</text>
+    <text style="font-size: 6.2px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #666666" x="166.626" y="158.071453" transform="rotate(-0 166.626 158.071453)">A: first</text>
    </g>
    <g id="text_11">
-    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #666666" x="216.306" y="158.143523" transform="rotate(-0 216.306 158.143523)">25-48</text>
+    <text style="font-size: 6.2px; font-family: 'Times New Roman', 'Times', 'DejaVu Serif', serif; text-anchor: middle; fill: #666666" x="216.306" y="158.071453" transform="rotate(-0 216.306 158.071453)">C: last</text>
    </g>
    <g id="patch_10">
     <path d="M 184.014 156.582 
@@ -159,29 +159,29 @@ z
 " style="fill: #666666; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
    </g>
    <g id="patch_11">
-    <path d="M 100.8 38.16 
-Q 82.17 53.766 64.22565 68.797644 
+    <path d="M 100.8 41.832 
+Q 82.17 55.602 64.259277 68.84036 
 " style="fill: none; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
-    <path d="M 67.271082 68.072838 
-L 64.22565 68.797644 
-L 65.473064 65.926415 
+    <path d="M 67.343118 68.301912 
+L 64.259277 68.84036 
+L 65.678823 66.050219 
 z
 " style="fill: #666666; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
    </g>
    <g id="patch_12">
-    <path d="M 150.48 38.16 
-Q 169.11 53.766 187.05435 68.797644 
+    <path d="M 150.48 41.832 
+Q 169.11 55.602 187.020723 68.84036 
 " style="fill: none; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
-    <path d="M 185.806936 65.926415 
-L 187.05435 68.797644 
-L 184.008918 68.072838 
+    <path d="M 185.601177 66.050219 
+L 187.020723 68.84036 
+L 183.936882 68.301912 
 z
 " style="fill: #666666; stroke: #666666; stroke-width: 0.8; stroke-linecap: round"/>
    </g>
   </g>
  </g>
  <defs>
-  <clipPath id="p058819020e">
+  <clipPath id="pae4d0988f5">
    <rect x="1.44" y="1.44" width="248.4" height="183.6"/>
   </clipPath>
  </defs>
