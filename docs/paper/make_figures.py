@@ -180,8 +180,8 @@ def fig_nodes():
     fig, ax = plt.subplots(figsize=(COLUMN_IN, 1.75))
     x = range(len(rows))
     w = 0.36
-    for off, key, color, label in ((-w / 2 - 0.01, "poco", BLUE, "Phone A (Snapdragon 7s Gen 2, 12 GB)"),
-                                   (w / 2 + 0.01, "mi", ORANGE, "Phone B (Snapdragon 750G, 6 GB)")):
+    for off, key, color, label in ((-w / 2 - 0.01, "phone_a", BLUE, "Phone A (Snapdragon 7s Gen 2, 12 GB)"),
+                                   (w / 2 + 0.01, "phone_b", ORANGE, "Phone B (Snapdragon 750G, 6 GB)")):
         mean = [r[key]["gen_tps"][0] for r in rows]
         sd = [r[key]["gen_tps"][1] for r in rows]
         bars = ax.bar([i + off for i in x], mean, w, color=color, label=label,

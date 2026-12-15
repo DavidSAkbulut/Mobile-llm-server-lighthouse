@@ -325,7 +325,7 @@
    {
     "model": "0.5B Q4_0",
     "mb": 429,
-    "poco": {
+    "phone_a": {
      "n": 5,
      "prompt_tps": [
       347.78,
@@ -337,7 +337,7 @@
      ],
      "gen_tokens": 45.8
     },
-    "mi": {
+    "phone_b": {
      "n": 5,
      "prompt_tps": [
       74.34,
@@ -353,7 +353,7 @@
    {
     "model": "0.5B Q4_K_M",
     "mb": 491,
-    "poco": {
+    "phone_a": {
      "n": 5,
      "prompt_tps": [
       102.06,
@@ -365,12 +365,12 @@
      ],
      "gen_tokens": 20
     },
-    "mi": null
+    "phone_b": null
    },
    {
     "model": "0.5B Q8_0",
     "mb": 676,
-    "poco": {
+    "phone_a": {
      "n": 5,
      "prompt_tps": [
       339.11,
@@ -382,12 +382,12 @@
      ],
      "gen_tokens": 18
     },
-    "mi": null
+    "phone_b": null
    },
    {
     "model": "1.5B Q4_0",
     "mb": 1066,
-    "poco": {
+    "phone_a": {
      "n": 5,
      "prompt_tps": [
       111.47,
@@ -399,7 +399,7 @@
      ],
      "gen_tokens": 53.8
     },
-    "mi": {
+    "phone_b": {
      "n": 5,
      "prompt_tps": [
       24.79,
@@ -415,7 +415,7 @@
    {
     "model": "3B Q4_0",
     "mb": 1998,
-    "poco": {
+    "phone_a": {
      "n": 5,
      "prompt_tps": [
       48.63,
@@ -427,7 +427,7 @@
      ],
      "gen_tokens": 60.6
     },
-    "mi": {
+    "phone_b": {
      "n": 5,
      "prompt_tps": [
       12.25,
@@ -443,7 +443,7 @@
    {
     "model": "3B Q4_0 + draft",
     "mb": 1998,
-    "poco": {
+    "phone_a": {
      "n": 5,
      "prompt_tps": [
       46.05,
@@ -455,7 +455,7 @@
      ],
      "gen_tokens": 64
     },
-    "mi": {
+    "phone_b": {
      "n": 5,
      "prompt_tps": [
       12.27,

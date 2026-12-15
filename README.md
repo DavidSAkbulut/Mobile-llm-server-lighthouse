@@ -13,6 +13,8 @@
   <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/latest"><b>⬇ Download the latest APK</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/DavidSAkbulut/Mobile-llm-server-lighthouse/releases/download/v1.5.1/Lighthouse-v1.5.1-arm64.apk">v1.5.1 (13.9 MB)</a>
+  &nbsp;·&nbsp;
+  <a href="https://davidsakbulut.github.io/Mobile-llm-server-lighthouse/"><b>🌐 Website</b></a>
 </p>
 
 ---
@@ -24,11 +26,6 @@
 2. Open it and allow installs from your browser or file manager when Android asks.
 3. In the app, open **Models** and download **Qwen2.5 0.5B Instruct** (468 MB) to start.
 4. On the **Server** tab, open the address shown (or scan the QR code) from a computer or another phone on the same Wi-Fi.
-
-**Needs:** Android 9 (API 28) or newer on a 64-bit ARM phone (arm64-v8a).
-
-The APK is signed by `CN=DavidSAkbulut`. Certificate SHA-256 (from v1.4.0 on):
-`5a7e99d95792ab639125d5c151c84aacf8f8e504dcdc5e9ca4b74467f7509696`
 
 **Coming from v1.3.0 or older?** v1.4.0 is signed with a new key, so Android will not install it over an older version. Uninstall the old Lighthouse first (its downloaded models and settings are removed with it), then install the new version. v1.4.0 and later update directly.
 
@@ -280,7 +277,7 @@ The core of a local AI server is in place: llama.cpp inference, the Android app,
 - [x] OpenCL keeps the screen responsive: the prompt goes to the GPU in 64-token slices with a short pause, so the phone no longer freezes. Still 2-7x slower than the CPU on an Adreno 710, so it stays experimental and off by default
 
 **Done since v1.5.1 (next release)**
-- [x] Speculative decoding: a small draft model guesses a few tokens and the main model checks them in one pass; answers stay identical. The app picks an installed model at most a quarter of the main model's size (Models tab, on by default, CPU only). Measured with Qwen2.5 0.5B as draft: Qwen2.5 3B answers 13% faster on short questions but 34% slower (Poco X6) and 42% slower (Mi 10T Lite) when summarizing a 400-word text, where only half the guesses are kept; for 1.5B the draft is too slow to help, so none is used. Next: switch drafting off when a conversation's acceptance is too low
+- [x] Speculative decoding: a small draft model guesses a few tokens and the main model checks them in one pass; answers stay identical. The app picks an installed model at most a quarter of the main model's size (Models tab, on by default, CPU only). Measured with Qwen2.5 0.5B as draft: Qwen2.5 3B answers 13% faster on short questions but 34% slower (phone A, Snapdragon 7s Gen 2, 12 GB) and 42% slower (phone B, Snapdragon 750G, 6 GB) when summarizing a 400-word text, where only half the guesses are kept; for 1.5B the draft is too slow to help, so none is used. Next: switch drafting off when a conversation's acceptance is too low
 
 ### Preparation for v2.0
 
@@ -342,18 +339,29 @@ The goal is a personal AI server that is easy to assemble, useful for everyday w
 
 The measurements, method and an analytical model, with the design of a phone mesh derived from them, are written up as a paper: [Mid-Range Phones as LLM Inference Nodes (PDF)](docs/paper/lighthouse-paper.pdf).
 
+**Phones measured** (named by hardware, not by model):
+
+| | Phone A | Phone B | Phone C | Phone D |
+|---|---|---|---|---|
+| Processor | Snapdragon 7s Gen 2 | Snapdragon 750G | Exynos 9611 | Snapdragon 865 |
+| CPU architecture | ARMv8.2-A, 4× Cortex-A78 2.40 GHz + 4× Cortex-A55 1.96 GHz | ARMv8.2-A, 2× Cortex-A77 2.21 GHz + 6× Cortex-A55 1.80 GHz | ARMv8.0-A (no dot product), 4× Cortex-A73 2.31 GHz + 4× Cortex-A53 1.74 GHz | ARMv8.2-A, 1× Cortex-A77 2.84 GHz + 3× Cortex-A77 2.42 GHz + 4× Cortex-A55 1.80 GHz |
+| GPU | Adreno 710 | Adreno 619 | Mali-G72 MP3 | Adreno 650 |
+| RAM | 12 GB | 6 GB | 4 GB | 6 GB |
+| Storage | 256 GB | 64 GB | 128 GB | 128 GB |
+| Android | 16 | 12 | 13 | 13 |
+
 **Repeated runs on two phones** (December 2026): five runs each, a 496-token prompt whose first words change every run so
 the prefix cache cannot help, CPU with four threads, measured with [`tools/bench/repeat.sh`](tools/bench/repeat.sh);
 mean ± standard deviation in tokens per second.
 
-| Model (Qwen2.5, Q4_0) | Poco X6, prompt | Poco X6, answer | Mi 10T Lite, prompt | Mi 10T Lite, answer |
+| Model (Qwen2.5, Q4_0) | Phone A, prompt | Phone A, answer | Phone B, prompt | Phone B, answer |
 |---|---|---|---|---|
 | 0.5B | 348 ± 4 | 21.5 ± 3.8 | 74.3 ± 1.0 | 15.5 ± 0.1 |
 | 1.5B | 112 ± 1 | 10.9 ± 0.6 | 24.8 ± 0.7 | 6.0 ± 0.2 |
 | 3B | 48.6 ± 3.4 | 6.2 ± 0.2 | 12.3 ± 0.1 | 3.33 ± 0.04 |
 | 3B with 0.5B draft | 46.1 ± 1.5 | 4.1 ± 0.3 | 12.3 ± 0.1 | 1.9 ± 0.1 |
 
-The same 3B file on a laptop GTX 1650 Ti (Ollama, CUDA) answers at 57.2 tokens/s, 9x the Poco. Phones are no match
+The same 3B file on a laptop GTX 1650 Ti (Ollama, CUDA) answers at 57.2 tokens/s, 9x phone A. Phones are no match
 for a GPU in speed; what they add is model memory, 7.1 GB usable on a 12 GB phone. The paper has the full comparison.
 
 ```bash
@@ -362,7 +370,7 @@ ADB=/path/to/adb LH_JSON=out.json tools/bench/repeat.sh qwen2.5-3b-instruct-q4_0
 
 The single-run table below is from an earlier build; it is kept for the GPU rows and the screen measurements.
 
-Qwen2.5 0.5B Instruct on a Xiaomi 23122PCD1G (Snapdragon 7s Gen 2, Adreno 710 GPU, Android 16), one
+Qwen2.5 0.5B Instruct on phone A (Snapdragon 7s Gen 2: 4× Cortex-A78 + 4× Cortex-A55, Adreno 710 GPU, 12 GB, Android 16), one
 request with a 546-token prompt and a short answer, measured with [`tools/bench/bench.sh`](tools/bench/bench.sh)
 (December 2026). "Slowest screenshot" is the longest the screen took to produce one frame
 during the request: seconds mean the phone felt frozen.
@@ -399,14 +407,6 @@ ADB=/path/to/adb tools/bench/bench.sh qwen2.5-0.5b-instruct-q4_0 true 450 64 4  
 ```
 
 ---
-
-## References
-
-- [llama.cpp](https://github.com/ggml-org/llama.cpp): inference engine
-- [Magnitude](https://github.com/magnitudedev/magnitude): architecture inspiration
-- [Open WebUI](https://github.com/open-webui/open-webui): WebGUI reference
-- [local-llms-on-android](https://github.com/dineshsoudagar/local-llms-on-android)
-- [termux-llm](https://github.com/orailnoor/termux-llm)
 
 ## License
 
